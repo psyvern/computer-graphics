@@ -7,6 +7,8 @@
 
 #include <tuple>
 
+#define LOOP_TRACK_FLAG true
+
 TrackNode TrackSegment::evaluateBezierPoint(const BezierKnot& a, const BezierKnot& b, float t) {
 	float one_minus_t = 1.0f - t;
 	float one_minus_t_squared = one_minus_t * one_minus_t;
@@ -316,8 +318,13 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	const unsigned int last = nodes.size() - 2;
 	int i = std::min(cursor.node, last);
 
-	while (i < last && glm::dot(position - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) ++i;
-	while (i > 0 && glm::dot(position - nodes[i].position, nodes[i].forward) < 0.0f) --i;
+	if (LOOP_TRACK_FLAG) {
+		while (glm::dot(position - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) i = (i < last) ? i + 1 : 0;
+		while (glm::dot(position - nodes[i].position, nodes[i].forward) < 0.0f) i = (i > 0) ? i - 1 : last;
+	} else {
+		while (i < last && glm::dot(position - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) ++i;
+		while (i > 0 && glm::dot(position - nodes[i].position, nodes[i].forward) < 0.0f) --i;
+	}
 	cursor.node = i;
 
 	const TrackNode& current = nodes[i];
@@ -326,13 +333,17 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	float currentForwardOffset = glm::dot(position - current.position, current.forward);
 	float nextForwardOffset = glm::dot(position - next.position, next.forward);
 
-	float lambda = (currentForwardOffset < 0.0f) ? 0.0f :
-		(nextForwardOffset > 1.0f) ? 1.0f :
-		currentForwardOffset / (currentForwardOffset - nextForwardOffset);
+	float lambda;
+	lambda = glm::clamp(
+		currentForwardOffset / (currentForwardOffset - nextForwardOffset),
+		0.0f,
+		1.0f
+	);
 
 	float one_minus_lambda = 1.0f - lambda;
 	glm::vec3 pos = one_minus_lambda * current.position + lambda * next.position;
-	glm::vec3 fwd = glm::normalize(one_minus_lambda * current.forward + lambda * next.position);
+	glm::vec3 fwd = one_minus_lambda * current.forward + lambda * next.forward;
+	fwd = (glm::dot(fwd, fwd) > 1e-12f) ? glm::normalize(fwd) : current.forward;
 	glm::vec3 up = one_minus_lambda * current.tiltedUp + lambda * next.tiltedUp;
 	up = glm::normalize(up - fwd * glm::dot(up, fwd)); // Ortonormalizzazione
 	glm::vec3 right = glm::cross(fwd, up);
