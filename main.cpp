@@ -38,6 +38,7 @@
 #include <glm/trigonometric.hpp>
 #include <math.h>
 #include <print>
+#include <string>
 #include <time.h>
 #include <vector>
 
@@ -188,20 +189,41 @@ glm::quat offsetOrientation(
     } else {
         orientation = offset * orientation;
     }
-    // case CAMERA_RELATIVE:
-    //     Matrix4 camMat = calcLookAtMatrix(
-    //         resolveCamPosition(), camTarget, new Vector3(0, 1, 0)
-    //     );
-    //     auto viewQuat = camMat.toQuaternion();
-    //     orientation = new Quaternion(viewQuat)
-    //                       .conjugate()
-    //                       .mult(offset)
-    //                       .mult(viewQuat)
-    //                       .mult(orientation);
-    //     break;
-    // }
 
     return glm::normalize(orientation);
+}
+
+enum class Difficulty {
+    Easy,
+    Medium,
+    Hard,
+};
+
+const char* difficultyLabel(Difficulty d) {
+    switch (d) {
+        case Difficulty::Easy:   return "DIFFICULTY: EASY";
+        case Difficulty::Medium: return "DIFFICULTY: MEDIUM";
+        case Difficulty::Hard:   return "DIFFICULTY: HARD";
+    }
+    return "DIFFICULTY: MEDIUM";
+}
+
+float difficultySpeedMultiplier(Difficulty d) {
+    switch (d) {
+        case Difficulty::Easy:   return 1.0f;
+        case Difficulty::Medium: return 1.5f;
+        case Difficulty::Hard:   return 2.0f;
+    }
+    return 1.5f;
+}
+
+Difficulty nextDifficulty(Difficulty d) {
+    switch (d) {
+        case Difficulty::Easy:   return Difficulty::Medium;
+        case Difficulty::Medium: return Difficulty::Hard;
+        case Difficulty::Hard:   return Difficulty::Easy;
+    }
+    return Difficulty::Hard;
 }
 
 class Car {
@@ -225,7 +247,6 @@ class Car {
     vec3 surface_up = vec3(0, 1, 0);
 
     vec3 front() {
-        // return glm::vec3(-sin(yaw), 0, -cos(yaw));
         auto front = orientation * vec3(0, 0, -1);
         front.y = 0;
         return glm::normalize(front);
@@ -246,9 +267,11 @@ class Car {
         float horizontal,
         bool space,
         bool fast,
-        const Track& track
+        const Track& track,
+        float speed_multiplier = 1.5f
     ) {
-        auto max_speed = (float) (fast * 3 + 1);
+        // speed_multiplier defined by difficulty
+        auto max_speed = (float) (fast * 3 + 1) * speed_multiplier;
 
         if (on_floor) {
             wheel_direction = horizontal;
@@ -333,13 +356,11 @@ class Car {
         auto road = track.find_vertex(this->position, track_cursor);
         surface_up = road.up;
 
-        // prevent going airborne while crossing a hill without actually jumping
         on_floor = on_floor || road.distance < 1e-3f;
         track_t = road.t;
         track_s = road.s;
 
         if (on_floor) {
-            // auto forward = this->front();
             auto forward = this->orientation * vec3(0, 0, -1);
             auto left = glm::cross(road.up, forward);
             forward = glm::cross(left, road.up);
@@ -366,19 +387,31 @@ class Color {
     }
 };
 
+struct UiButton {
+    std::string label;
+    float x1, y1, x2, y2;
+    u32 hover_bg;
+    u32 normal_bg = 0xFF222222;
+    u32 border_color = 0xFFAAAAAA;
+    bool hovered = false;
+};
+
 auto camera = Camera();
 auto car = Car();
 
 class GameState {
   public:
     u32 count = 0;
+    bool in_title_menu = true;
     bool in_pause_menu = false;
 
+    bool start_prev_pressed = false;
     bool pause_prev_pressed = false;
     bool next_prev_pressed = false;
     bool mouse_prev_pressed = false;
-    bool resume_hovered = false;
-    bool quit_hovered = false;
+
+    std::vector<UiButton> title_buttons;
+    std::vector<UiButton> pause_buttons;
 
     Mesh car_mesh;
     Mesh wheel_mesh;
@@ -409,6 +442,8 @@ class GameState {
     std::vector<Particle> particles;
 
     Texture2D font_texture;
+
+    Difficulty difficulty = Difficulty::Medium;
 
     void drawString(
         std::string text,
@@ -534,6 +569,95 @@ class GameState {
     }
 };
 
+void drawRect(
+    GameState* state,
+    float x1,
+    float y1,
+    float x2,
+    float y2,
+    Color color = 0xFFFFFFFF
+);
+
+void updateButton(UiButton& btn, float gx, float gy) {
+    btn.hovered = (gx >= btn.x1 && gx <= btn.x2 && gy >= btn.y1 && gy <= btn.y2);
+}
+
+void drawButton(GameState* state, const UiButton& btn) {
+    u32 border = btn.hovered ? 0xFFFFFFFF : btn.border_color;
+    u32 bg = btn.hovered ? btn.hover_bg : btn.normal_bg;
+
+    drawRect(state, btn.x1 - 1.0f, btn.y1 - 1.0f, btn.x2 + 1.0f, btn.y2 + 1.0f, border);
+    drawRect(state, btn.x1, btn.y1, btn.x2, btn.y2, bg);
+    state->drawString(btn.label, 0, btn.y1 + 5.0f, 0xFFFFFFFF, true, 0, -1);
+}
+
+std::vector<UiButton> makeTitleMenuButtons(Difficulty difficulty) {
+    float cx = (window_width / 3.0f) * 0.5f;
+    float cy = (window_height / 3.0f) * 0.5f;
+
+    return {
+        { "PLAY", cx - 36.0f, cy - 6.0f, cx + 36.0f, cy + 12.0f, 0xFF3A7BD5 },
+        { difficultyLabel(difficulty), cx - 76.0f, cy + 20.0f, cx + 76.0f, cy + 38.0f, 0xFFD9822B },
+    };
+}
+
+std::vector<UiButton> makePauseMenuButtons() {
+    float cx = (window_width / 3.0f) * 0.5f;
+    float cy = (window_height / 3.0f) * 0.5f;
+
+    return {
+        { "RESUME",                  cx - 38.0f, cy - 4.0f,  cx + 38.0f, cy + 14.0f, 0xFF3A7BD5 },
+        { "QUIT GAME",               cx - 48.0f, cy + 44.0f, cx + 48.0f, cy + 62.0f, 0xFFB8333A },
+    };
+}
+
+bool readMouseGui(GLFWwindow* window, GameState* state, float& gx, float& gy) {
+    double mx, my;
+    glfwGetCursorPos(window, &mx, &my);
+    gx = static_cast<float>(mx) / 3.0f;
+    gy = static_cast<float>(my) / 3.0f;
+
+    bool mouse_pressed = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+    bool just_clicked = mouse_pressed && !state->mouse_prev_pressed;
+    state->mouse_prev_pressed = mouse_pressed;
+    return just_clicked;
+}
+
+void updateCamera(float camera_vertical, bool align_with_car) {
+    if (align_with_car && car.on_floor) {
+        auto yaw = car.yaw();
+        auto diff = yaw - camera.yaw;
+        while (diff > pi)
+            diff -= 2.0f * pi;
+        while (diff < -pi)
+            diff += 2.0f * pi;
+        camera.yaw += diff * 0.125f;
+    }
+
+    while (camera.yaw > pi)
+        camera.yaw -= 2.0f * pi;
+    while (camera.yaw < -pi)
+        camera.yaw += 2.0f * pi;
+
+    vec3 front = {
+        sin(camera.yaw),
+        0,
+        cos(camera.yaw),
+    };
+
+    auto offset = camera_vertical == 0
+                      ? glm::normalize(vec3(0, 0.5, 0) + front)
+                  : camera_vertical > 0 ? vec3(0, 1, 0)
+                                        : front;
+
+    camera.position = car.position + vec3(0, 0.25, 0) + offset;
+
+    offset = camera_vertical > 0 ? vec3(0, 0.5, 0) - front * 0.1f
+                                 : vec3(0, 0.25, 0) - front * 0.5f;
+
+    camera.target = car.position + offset;
+}
+
 void render(GameState* state);
 void update(GLFWwindow* window, GameState* state);
 
@@ -657,6 +781,11 @@ int main() {
     const auto& first = state.track.getNodes().front();
     car.position = first.position;
     car.orientation = glm::quatLookAt(first.forward, first.tiltedUp);
+    camera.yaw = car.yaw();
+    updateCamera(0.0f, false);
+
+    state.title_buttons = makeTitleMenuButtons(state.difficulty);
+    state.pause_buttons = makePauseMenuButtons();
 
     state.VAOs[0] = VAO::gen();
     state.VAOs[0].enableAttributeArray(0);
@@ -733,9 +862,6 @@ int main() {
             last_update_time = current_time;
             accumulated_time = 0.f;
 
-            // printf("update_dt: %f\n", update_dt);
-            // update(update_dt);
-
             state.count += 1;
             state.count %= 512;
             update(window, &state);
@@ -767,7 +893,7 @@ void drawRect(
     float y1,
     float x2,
     float y2,
-    Color color = 0xFFFFFFFF
+    Color color
 ) {
     std::vector<float> values;
     values.reserve(4 * 4);
@@ -875,7 +1001,6 @@ void render(GameState* state) {
         sizeof(assets::mesh::CUBE), assets::mesh::CUBE, GL_STATIC_DRAW
     );
     state->VAOs[1].bind();
-    // glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, assets::indices::CUBE);
 
     transform = {
         vec3(0),
@@ -888,12 +1013,7 @@ void render(GameState* state) {
     );
 
     state->rainbow_texture.bind();
-/*
-    state->VBO1.data(
-        sizeof(assets::mesh::PLANE), assets::mesh::PLANE, GL_STATIC_DRAW
-    );
-    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, assets::indices::PLANE);
-*/
+
     transform = {
         car.position,
         car.scale,
@@ -933,7 +1053,6 @@ void render(GameState* state) {
         state->wheel_mesh.draw(&state->pbrVBO);
     }
 
-
     state->white_texture.bind();
     state->pbrShaderProgram.uniform("MVP", projection * view);
     state->pbrVBO.data(&state->track_data, GL_STATIC_DRAW);
@@ -947,6 +1066,20 @@ void render(GameState* state) {
     );
 
     glDisable(GL_CULL_FACE);
+
+    float gui_w = window_width / 3.0f;
+    float gui_h = window_height / 3.0f;
+    float cy = gui_h * 0.5f;
+
+    if (state->in_title_menu) {
+        drawRect(state, 0, 0, gui_w, gui_h, 0xE010151C);
+        state->drawString("OPEN GL RACER", 0, cy - 32.0f, 0xFFFFFFFF, true, 0, -1);
+
+        for (const auto& btn : state->title_buttons) {
+            drawButton(state, btn);
+        }
+        return;
+    }
 
     drawRect(state, 1, 1, 2 + 12 + 9 * 8 + 1, 2 + 3 * 8 + 1, 0x5F000000);
 
@@ -994,48 +1127,19 @@ void render(GameState* state) {
     );
 
     if (state->in_pause_menu) {
-        float gui_w = window_width / 3.0f;
-        float gui_h = window_height / 3.0f;
-        float cx = gui_w * 0.5f;
-        float cy = gui_h * 0.5f;
-
-        // Dark background
         drawRect(state, 0, 0, gui_w, gui_h, 0xA0000000);
-
         state->drawString("MENU", 0, cy - 18.0f, 0xFFFFFFFF, true, 0, -1);
 
-        // RESUME button
-        float btn_x1 = cx - 38.0f;
-        float btn_y1 = cy + 2.0f;
-        float btn_x2 = cx + 38.0f;
-        float btn_y2 = cy + 20.0f;
-
-        // QUIT button
-        float quit_x1 = cx - 48.0f;
-        float quit_y1 = cy + 26.0f;
-        float quit_x2 = cx + 48.0f;
-        float quit_y2 = cy + 44.0f;
-
-        u32 border_color = state->resume_hovered ? 0xFFFFFFFF : 0xFFAAAAAA;
-        u32 bg_color     = state->resume_hovered ? 0xFF3A7BD5 : 0xFF222222;
-        u32 quit_border_color = state->quit_hovered ? 0xFFFFFFFF : 0xFFAAAAAA;
-        u32 quit_bg_color     = state->quit_hovered ? 0xFFB8333A : 0xFF222222;
-
-
-        // Border, interior and text of buttons
-        drawRect(state, btn_x1 - 1.0f, btn_y1 - 1.0f, btn_x2 + 1.0f, btn_y2 + 1.0f, border_color);
-        drawRect(state, btn_x1, btn_y1, btn_x2, btn_y2, bg_color);
-        drawRect(state, quit_x1 - 1.0f, quit_y1 - 1.0f, quit_x2 + 1.0f, quit_y2 + 1.0f, quit_border_color);
-        drawRect(state, quit_x1, quit_y1, quit_x2, quit_y2, quit_bg_color);
-        state->drawString("RESUME", 0, btn_y1 + 5.0f, 0xFFFFFFFF, true, 0, -1);
-        state->drawString("QUIT GAME", 0, quit_y1 + 5.0f, 0xFFFFFFFF, true, 0, -1);
+        for (const auto& btn : state->pause_buttons) {
+            drawButton(state, btn);
+        }
     }
 }
 
 class Controls {
   public:
+    bool start;
     bool pause;
-    bool in_pause_menu = false;
     bool next_frame;
 
     float horizontal;
@@ -1052,6 +1156,8 @@ class Controls {
     static Controls read(GLFWwindow* window) {
         Controls result;
 
+        result.start = (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS) ||
+                 (glfwGetKey(window, GLFW_KEY_KP_ENTER) == GLFW_PRESS);
         result.pause = glfwGetKey(window, GLFW_KEY_P);
         result.next_frame = glfwGetKey(window, GLFW_KEY_L);
 
@@ -1097,13 +1203,39 @@ class Controls {
     }
 };
 
-float min_abs(float x, float y) { return abs(x) < abs(y) ? x : y; }
-
 void update(GLFWwindow* window, GameState* state) {
     auto controls = Controls::read(window);
 
     if (controls.exit) {
         glfwSetWindowShouldClose(window, true);
+        return;
+    }
+
+    float gx, gy;
+    bool just_clicked = readMouseGui(window, state, gx, gy);
+
+    bool start_just_pressed = controls.start && !state->start_prev_pressed;
+    state->start_prev_pressed = controls.start;
+
+    if (state->in_title_menu) {
+        state->title_buttons = makeTitleMenuButtons(state->difficulty);
+        for (auto& btn : state->title_buttons) {
+            updateButton(btn, gx, gy);
+        }
+
+        if (start_just_pressed) {
+            state->in_title_menu = false;
+        } else if (just_clicked) {
+            if (state->title_buttons[0].hovered) {
+                state->in_title_menu = false;
+            } else if (state->title_buttons[1].hovered) {
+                state->difficulty = nextDifficulty(state->difficulty);
+                state->title_buttons = makeTitleMenuButtons(state->difficulty);
+                for (auto& btn : state->title_buttons) {
+                    updateButton(btn, gx, gy);
+                }
+            }
+        }
         return;
     }
 
@@ -1115,43 +1247,19 @@ void update(GLFWwindow* window, GameState* state) {
     state->pause_prev_pressed = controls.pause;
 
     if (state->in_pause_menu) {
-        double mx, my;
-        glfwGetCursorPos(window, &mx, &my);
-
-        // Convert to GUI
-        float gx = static_cast<float>(mx) / 3.0f;
-        float gy = static_cast<float>(my) / 3.0f;
-
-        float cx = (window_width / 3.0f) * 0.5f;
-        float cy = (window_height / 3.0f) * 0.5f;
-
-        // Zone of RESUME button
-        float btn_x1 = cx - 38.0f;
-        float btn_y1 = cy + 2.0f;
-        float btn_x2 = cx + 38.0f;
-        float btn_y2 = cy + 20.0f;
-
-        // Zone of QUIT GAME button
-        float quit_x1 = cx - 48.0f;
-        float quit_y1 = cy + 26.0f;
-        float quit_x2 = cx + 48.0f;
-        float quit_y2 = cy + 44.0f;
-
-        state->resume_hovered = (gx >= btn_x1 && gx <= btn_x2 && gy >= btn_y1 && gy <= btn_y2);
-        state->quit_hovered   = (gx >= quit_x1 && gx <= quit_x2 && gy >= quit_y1 && gy <= quit_y2);
-
-        bool mouse_pressed = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-        if (mouse_pressed && !state->mouse_prev_pressed) {
-            if (state->resume_hovered) {
-                state->in_pause_menu = false;
-            } else if (state->quit_hovered) {
-                glfwSetWindowShouldClose(window, true);
-            }
-        }
-        state->mouse_prev_pressed = mouse_pressed;
-        return;
-
+    state->pause_buttons = makePauseMenuButtons();
+    for (auto& btn : state->pause_buttons) {
+        updateButton(btn, gx, gy);
     }
+    if (just_clicked) {
+        if (state->pause_buttons[0].hovered) {
+            state->in_pause_menu = false;
+        } else if (state->pause_buttons[1].hovered) {
+            glfwSetWindowShouldClose(window, true);
+        }
+    }
+    return;
+}
 
     bool skip_frame =
         state->in_pause_menu && !(controls.next_frame && !state->next_prev_pressed);
@@ -1160,81 +1268,26 @@ void update(GLFWwindow* window, GameState* state) {
     if (skip_frame)
         return;
 
-    // camera.move(
-    //     0, // glfwGetKey(window, GLFW_KEY_W),
-    //     0, // glfwGetKey(window, GLFW_KEY_S),
-    //     0, // glfwGetKey(window, GLFW_KEY_A),
-    //     0, // glfwGetKey(window, GLFW_KEY_D),
-    //     glfwGetKey(window, GLFW_KEY_E),
-    //     glfwGetKey(window, GLFW_KEY_Q)
-    // );
-
-    // car.roll += camera_horizontal * 0.02f;
-    // car.pitch -= camera_vertical * 0.02f;
-    // camera_horizontal = 0;
-    // camera_vertical = 0;
-
     car.move(
         controls.vertical,
         controls.horizontal,
         controls.jump,
         controls.boost,
-        state->track
+        state->track,
+        difficultySpeedMultiplier(state->difficulty)
     );
 
-    // car.position.y = 1.0f;
     if (glfwGetKey(window, GLFW_KEY_R)) {
         car.orientation = quat();
     }
 
-    if (car.on_floor) {
-        auto yaw = car.yaw();
-        auto angle = min_abs(
-            min_abs(yaw - camera.yaw, 2.0f * pi + yaw - camera.yaw),
-            -2.0f * pi + yaw - camera.yaw
-        );
-        camera.yaw += angle * 0.125f;
-    }
-
-    camera.yaw += controls.camera_horizontal * 30;
-
-    while (camera.yaw > pi)
-        camera.yaw -= 2.0f * pi;
-    while (camera.yaw < -pi)
-        camera.yaw += 2.0f * pi;
-
-    vec3 front = {
-        sin(camera.yaw),
-        0,
-        cos(camera.yaw),
-    };
-
-    auto offset = controls.camera_vertical == 0
-                      ? glm::normalize(vec3(0, 0.5, 0) + front)
-                  : controls.camera_vertical > 0 ? vec3(0, 1, 0)
-                                                 : front;
-
-    camera.position = car.position + vec3(0, 0.25, 0) + offset;
-
-    offset = controls.camera_vertical > 0 ? vec3(0, 0.5, 0) - front * 0.1f
-                                          : vec3(0, 0.25, 0) - front * 0.5f;
-
-    camera.target = car.position + offset;
-
-    camera.yaw -= controls.camera_horizontal * 30;
+    updateCamera(controls.camera_vertical, true);
 
     for (auto& particle : state->particles) {
         particle.lifetime -= 1;
     }
     std::erase_if(state->particles, [](auto x) { return x.lifetime == 0; });
     state->particles.push_back({ car.position, vec3(0.1), 20 });
-
-    // camera.rotate(
-    //     glfwGetKey(window, GLFW_KEY_LEFT),
-    //     glfwGetKey(window, GLFW_KEY_RIGHT),
-    //     glfwGetKey(window, GLFW_KEY_UP),
-    //     glfwGetKey(window, GLFW_KEY_DOWN)
-    // );
 }
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
