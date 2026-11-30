@@ -372,10 +372,13 @@ auto car = Car();
 class GameState {
   public:
     u32 count = 0;
-    bool paused = false;
+    bool in_pause_menu = false;
 
     bool pause_prev_pressed = false;
     bool next_prev_pressed = false;
+    bool mouse_prev_pressed = false;
+    bool resume_hovered = false;
+    bool quit_hovered = false;
 
     Mesh car_mesh;
     Mesh wheel_mesh;
@@ -990,14 +993,49 @@ void render(GameState* state) {
         0xFFFFFFFF
     );
 
-    if (state->paused) {
-        state->drawString("PAUSED", 0, 0, 0xFFFFBFBF, true, 0, 0);
+    if (state->in_pause_menu) {
+        float gui_w = window_width / 3.0f;
+        float gui_h = window_height / 3.0f;
+        float cx = gui_w * 0.5f;
+        float cy = gui_h * 0.5f;
+
+        // Dark background
+        drawRect(state, 0, 0, gui_w, gui_h, 0xA0000000);
+
+        state->drawString("MENU", 0, cy - 18.0f, 0xFFFFFFFF, true, 0, -1);
+
+        // RESUME button
+        float btn_x1 = cx - 38.0f;
+        float btn_y1 = cy + 2.0f;
+        float btn_x2 = cx + 38.0f;
+        float btn_y2 = cy + 20.0f;
+
+        // QUIT button
+        float quit_x1 = cx - 48.0f;
+        float quit_y1 = cy + 26.0f;
+        float quit_x2 = cx + 48.0f;
+        float quit_y2 = cy + 44.0f;
+
+        u32 border_color = state->resume_hovered ? 0xFFFFFFFF : 0xFFAAAAAA;
+        u32 bg_color     = state->resume_hovered ? 0xFF3A7BD5 : 0xFF222222;
+        u32 quit_border_color = state->quit_hovered ? 0xFFFFFFFF : 0xFFAAAAAA;
+        u32 quit_bg_color     = state->quit_hovered ? 0xFFB8333A : 0xFF222222;
+
+
+        // Border, interior and text of buttons
+        drawRect(state, btn_x1 - 1.0f, btn_y1 - 1.0f, btn_x2 + 1.0f, btn_y2 + 1.0f, border_color);
+        drawRect(state, btn_x1, btn_y1, btn_x2, btn_y2, bg_color);
+        drawRect(state, quit_x1 - 1.0f, quit_y1 - 1.0f, quit_x2 + 1.0f, quit_y2 + 1.0f, quit_border_color);
+        drawRect(state, quit_x1, quit_y1, quit_x2, quit_y2, quit_bg_color);
+        state->drawString("RESUME", 0, btn_y1 + 5.0f, 0xFFFFFFFF, true, 0, -1);
+        state->drawString("QUIT GAME", 0, quit_y1 + 5.0f, 0xFFFFFFFF, true, 0, -1);
     }
 }
 
 class Controls {
   public:
     bool pause;
+    bool in_pause_menu = false;
     bool next_frame;
 
     float horizontal;
@@ -1071,13 +1109,52 @@ void update(GLFWwindow* window, GameState* state) {
 
     if (controls.pause) {
         if (!state->pause_prev_pressed) {
-            state->paused = !state->paused;
+            state->in_pause_menu = !state->in_pause_menu;
         }
     }
     state->pause_prev_pressed = controls.pause;
 
+    if (state->in_pause_menu) {
+        double mx, my;
+        glfwGetCursorPos(window, &mx, &my);
+
+        // Convert to GUI
+        float gx = static_cast<float>(mx) / 3.0f;
+        float gy = static_cast<float>(my) / 3.0f;
+
+        float cx = (window_width / 3.0f) * 0.5f;
+        float cy = (window_height / 3.0f) * 0.5f;
+
+        // Zone of RESUME button
+        float btn_x1 = cx - 38.0f;
+        float btn_y1 = cy + 2.0f;
+        float btn_x2 = cx + 38.0f;
+        float btn_y2 = cy + 20.0f;
+
+        // Zone of QUIT GAME button
+        float quit_x1 = cx - 48.0f;
+        float quit_y1 = cy + 26.0f;
+        float quit_x2 = cx + 48.0f;
+        float quit_y2 = cy + 44.0f;
+
+        state->resume_hovered = (gx >= btn_x1 && gx <= btn_x2 && gy >= btn_y1 && gy <= btn_y2);
+        state->quit_hovered   = (gx >= quit_x1 && gx <= quit_x2 && gy >= quit_y1 && gy <= quit_y2);
+
+        bool mouse_pressed = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+        if (mouse_pressed && !state->mouse_prev_pressed) {
+            if (state->resume_hovered) {
+                state->in_pause_menu = false;
+            } else if (state->quit_hovered) {
+                glfwSetWindowShouldClose(window, true);
+            }
+        }
+        state->mouse_prev_pressed = mouse_pressed;
+        return;
+
+    }
+
     bool skip_frame =
-        state->paused && !(controls.next_frame && !state->next_prev_pressed);
+        state->in_pause_menu && !(controls.next_frame && !state->next_prev_pressed);
     state->next_prev_pressed = controls.next_frame;
 
     if (skip_frame)
