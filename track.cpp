@@ -3,11 +3,12 @@
 #include <fstream>
 #include <sstream>
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/geometric.hpp>
 
 #include <tuple>
 
-#define LOOP_TRACK_FLAG true
+#define LOOP_TRACK_FLAG false
 
 TrackNode TrackSegment::evaluateBezierPoint(const BezierKnot& a, const BezierKnot& b, float t) {
 	float one_minus_t = 1.0f - t;
@@ -133,10 +134,11 @@ void TrackSegment::build(int samplesPerCurve) {
 
 				// Assume the track node doesn't start vertically
 				node.baseUp = glm::normalize(worldUp - node.forward * glm::dot(worldUp, node.forward));
-
 				node.right = glm::cross(node.forward, node.baseUp);
+				node.distance = 0.0f;
 				first = false;
 			} else {
+				node.distance = prev.distance + glm::length(node.position - prev.position);
 				node = applyParallelTransport(node, prev);
 			}
 
@@ -310,28 +312,54 @@ ProfileContact TrackProfile::getProfileContact(glm::vec2 point) const {
 	return contact;
 }
 
-Track::Track(const TrackSegment& segment, TrackProfile profile) : nodes(segment.getNodes()), profile(std::move(profile)) {
-	if (nodes.size() < 2) throw new std::invalid_argument("Therack needs to have at least two nodes");
-}
-
 TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const {
-	const unsigned int last = nodes.size() - 2;
-	int i = std::min(cursor.node, last);
+	bool exit = true;
+	glm::vec3 localPosition;
+	std::vector<TrackNode> nodes;
+	unsigned int i;
+	const PlacedSegment* currentSegment = nullptr;
 
-	if (LOOP_TRACK_FLAG) {
-		while (glm::dot(position - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) i = (i < last) ? i + 1 : 0;
-		while (glm::dot(position - nodes[i].position, nodes[i].forward) < 0.0f) i = (i > 0) ? i - 1 : last;
-	} else {
-		while (i < last && glm::dot(position - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) ++i;
-		while (i > 0 && glm::dot(position - nodes[i].position, nodes[i].forward) < 0.0f) --i;
-	}
+	do {
+		currentSegment = &placedSegments.at(cursor.segment);
+		localPosition = (*currentSegment).toLocal * glm::vec4(position, 1.0f);
+		nodes = (*currentSegment).segment->getNodes();
+	
+		const unsigned int last = nodes.size() - 2;
+		i = std::min(cursor.node, last);
+	
+		if (LOOP_TRACK_FLAG) {
+			while (glm::dot(localPosition - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) i = (i < last) ? i + 1 : 0;
+			while (glm::dot(localPosition - nodes[i].position, nodes[i].forward) < 0.0f) i = (i > 0) ? i - 1 : last;
+		} else {
+			while (i < last && glm::dot(localPosition - nodes[i + 1].position, nodes[i + 1].forward) >= 0.0f) ++i;
+			while (i > 0 && glm::dot(localPosition - nodes[i].position, nodes[i].forward) < 0.0f) --i;
+
+			if (i == last && glm::dot(localPosition - nodes.back().position, nodes.back().forward) >= 0.0f) {
+				if (cursor.segment == placedSegments.size() - 1) {
+					exit = true;
+				} else {
+					cursor.segment++;
+					cursor.node = 0;
+					exit = false;
+				}
+			} else if (i == 0 && glm::dot(localPosition - nodes.front().position, nodes.front().forward) < 0.0f) {
+				if (cursor.segment == 0) {
+					exit = true;
+				} else {
+					cursor.segment--;
+					cursor.node = placedSegments.at(cursor.segment).segment->getNodes().size() - 2;
+					exit = false;
+				}
+			} else exit = true;
+		}
+	} while (!exit);
+
 	cursor.node = i;
-
 	const TrackNode& current = nodes[i];
 	const TrackNode& next = nodes[i + 1];
 
-	float currentForwardOffset = glm::dot(position - current.position, current.forward);
-	float nextForwardOffset = glm::dot(position - next.position, next.forward);
+	float currentForwardOffset = glm::dot(localPosition - current.position, current.forward);
+	float nextForwardOffset = glm::dot(localPosition - next.position, next.forward);
 
 	float lambda;
 	lambda = glm::clamp(
@@ -348,19 +376,18 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	up = glm::normalize(up - fwd * glm::dot(up, fwd)); // Ortonormalizzazione
 	glm::vec3 right = glm::cross(fwd, up);
 
-	glm::vec3 diff = position - pos;
-	glm::vec2 localPosition(glm::dot(diff, right), glm::dot(diff, up));
-	ProfileContact profileContact = profile.getProfileContact(localPosition);
+	glm::vec3 diff = localPosition - pos;
+	glm::vec2 localPositionProfile(glm::dot(diff, right), glm::dot(diff, up));
+	ProfileContact profileContact = profile.getProfileContact(localPositionProfile);
 
-	TrackContact trackContact;
-	trackContact.index = i;
-	trackContact.lambda = lambda;
-	trackContact.positionAlongProfile = profileContact.positionAlongProfile;
-	trackContact.position = pos + right * profileContact.position.x + up * profileContact.position.y;
-	trackContact.normal = glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y);
-	trackContact.signedDistance = profileContact.signedDistance;
-
-	return trackContact;
+	return {
+		i,
+		lambda,
+		profileContact.positionAlongProfile,
+		profileContact.signedDistance,
+		(*currentSegment).toWorld * glm::vec4(pos + right * profileContact.position.x + up * profileContact.position.y, 1.0f),
+		(*currentSegment).toWorld * glm::vec4(glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y), 0.0f)
+	};
 }
 
 FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& cursor) const {
@@ -375,8 +402,17 @@ FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& curs
 }
 
 std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh() const {
-	TrackMesh mesh(nodes, profile);
+	std::vector<TrackNode> nodes;
 
+	/* Right now the mesh contains all nodes from all segments, we will need to implement streaming later */
+	for (int i = 0; i < placedSegments.size(); i++) {
+		const std::vector<TrackNode>& currentNodes = placedSegments.at(i).segment->getNodes();
+		for (int j = 0; j < currentNodes.size(); j++) {
+			nodes.push_back(placedSegments.at(i).nodeToWorld(currentNodes[j]));
+		}
+	}
+
+	TrackMesh mesh(nodes, profile);
 	std::vector<float> data;
 
 	data.reserve(mesh.getVertices().size() * 11);
@@ -389,4 +425,40 @@ std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh() const {
 		});
 	}
 	return std::make_tuple(std::move(data), mesh.getIndices());
+}
+
+void Track::append(std::shared_ptr<const TrackSegment> segment) {
+	glm::mat4 toWorld;
+	float distanceFromStart;
+
+	if (placedSegments.empty()) {
+		toWorld = glm::mat4(1.0f);
+		distanceFromStart = 0.0f;
+	} else {
+		const PlacedSegment& prev = placedSegments.back();
+		const TrackNode& out = prev.segment->getNodes().back();
+		const TrackNode& in = segment->getNodes().front();
+
+		/* Implement of base change described here: https://math.stackexchange.com/questions/3690075/computing-a-3d-rotation-matrix-aligning-1-orthonormal-basis-to-another */
+
+		glm::mat3 outBase = glm::mat3(prev.toWorld) * glm::mat3(out.forward, out.tiltedUp, out.right);
+		glm::mat3 inBase = glm::mat3(in.forward, in.tiltedUp, in.right);
+		glm::mat3 rotation = outBase * glm::transpose(inBase);
+
+		/* Calculate translation as difference between the position of the last point of the previous TrackSegment and the position of the first point of new TrackSegment rotated by the calculated amount */
+		glm::vec3 worldOutPosition = prev.toWorld * glm::vec4(out.position, 1.0f);
+		glm::vec3 translation = worldOutPosition - (rotation * in.position);
+
+		/* Compute transformation matrix */
+		toWorld = glm::translate(glm::mat4(1.0f), translation) * glm::mat4(rotation);
+		distanceFromStart = prev.distanceFromStart + prev.segment->getNodes().back().distance;
+	}
+
+	placedSegments.push_back({
+		nextId++,
+		segment,
+		toWorld,
+		inverse(toWorld),
+		distanceFromStart
+	});
 }

@@ -537,7 +537,18 @@ void update(GLFWwindow* window, GameState* state);
 int main() {
     auto profile = TrackProfile::fromFile("profile.txt", 16);
     auto segment = TrackSegment::fromFile("segment.txt", 32);
-    auto track = Track(segment, profile);
+
+    auto track = Track(profile);
+
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(std::make_shared<const TrackSegment>(segment));
 
     u8 TEXTURE[27 * 4] = { 0 };
     u32 i = 0;
@@ -651,7 +662,7 @@ int main() {
     state.track_data = std::get<0>(result);
     state.track_indices = std::get<1>(result);
 
-    const auto& first = state.track.getNodes().front();
+    const auto& first = state.track.getFirstNode();
     car.position = first.position;
     car.orientation = glm::quatLookAt(first.forward, first.tiltedUp);
 

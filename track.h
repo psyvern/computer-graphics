@@ -1,10 +1,11 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include <glm/matrix.hpp>
 
 #include <vector>
 #include <string>
+#include <memory>
+#include <deque>
 
 struct BezierKnot {
 	glm::vec3 point;
@@ -29,6 +30,7 @@ struct TrackNode {
 	glm::vec3 right;
 
 	float tilt;
+	float distance;
 };
 
 struct TrackVertex {
@@ -68,9 +70,9 @@ struct FindVertexResult {
 	glm::vec3 up;
 };
 
-// Made it a struct just in case we need to store something else
 struct TrackCursor {
-	unsigned int node = 0;
+	unsigned int segment;	/* The ID of the PlacedSegment */
+	unsigned int node = 0;	/* The ID of the TrackNode within the segment */
 };
 
 class TrackSegment {
@@ -92,6 +94,36 @@ public:
 	TrackNode evaluateBezierPoint(const BezierKnot& a, const BezierKnot& b, float t);
 	TrackNode applyParallelTransport(TrackNode current, TrackNode previous);
 	TrackNode applyTilt(TrackNode current);
+};
+
+/**
+ * Contains an actively placed TrackSegment object
+ */
+struct PlacedSegment {
+	unsigned int id;
+	std::shared_ptr<const TrackSegment> segment;
+	glm::mat4 toWorld, toLocal;
+	float distanceFromStart;
+
+	TrackNode nodeToWorld(const TrackNode& node) const {
+		return {
+			toWorld * glm::vec4(node.position, 1.0f),
+			toWorld * glm::vec4(node.forward, 0.0f),
+			toWorld * glm::vec4(node.tiltedUp, 0.0f),
+			toWorld * glm::vec4(node.baseUp, 0.0f),
+			toWorld * glm::vec4(node.right, 0.0f)
+		};
+	};
+
+	TrackNode nodeToLocal(const TrackNode& node) const {
+		return {
+			toLocal * glm::vec4(node.position, 1.0f),
+			toLocal * glm::vec4(node.forward, 0.0f),
+			toLocal * glm::vec4(node.tiltedUp, 0.0f),
+			toLocal * glm::vec4(node.baseUp, 0.0f),
+			toLocal * glm::vec4(node.right, 0.0f)
+		};
+	};
 };
 
 class TrackProfile {
@@ -137,19 +169,22 @@ public:
 class Track {
 
 private:
-	std::vector<TrackNode> nodes;
+	std::deque<PlacedSegment> placedSegments;
 	TrackProfile profile;
+	unsigned int nextId = 0;
 
 public:
 
 	Track() = default;
-	Track(const TrackSegment& segment, TrackProfile profile);
+	explicit Track(TrackProfile p) : profile(std::move(p)) {}
 
-	const std::vector<TrackNode>& getNodes() const { return nodes; }
+	const TrackNode& getFirstNode() const { return placedSegments.front().segment->getNodes().front(); }
 	const TrackProfile& getProfile() const { return profile; }
 
 	TrackContact locate(const glm::vec3& worldPosition, TrackCursor& cursor) const;
 	FindVertexResult find_vertex(const glm::vec3& worldPosition, TrackCursor& cursor) const;
 
-	std::tuple<std::vector<float>, std::vector<unsigned int>> mesh() const;	
+	std::tuple<std::vector<float>, std::vector<unsigned int>> mesh() const;
+
+	void append(std::shared_ptr<const TrackSegment> segment);
 };
