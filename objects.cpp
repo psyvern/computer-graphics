@@ -4,10 +4,9 @@
 #include "types.h"
 #include <GL/glew.h>
 #include <cstdio>
-#include <format>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
-#include <iostream>
+#include <print>
 #include <string>
 #include <vector>
 
@@ -126,13 +125,18 @@ class VBO {
 
     void data(u32 size, const void* data, u32 usage) {
         if (size % stride != 0) {
-            std::cout << std::format("{} vs {}\n", this->stride, size);
+            std::println("{} vs {}", this->stride, size);
         }
         glNamedBufferData(id, size, data, usage);
     }
 
-    void data(std::vector<float>* data, u32 usage) {
-        this->data(sizeof(float) * data->size(), data->data(), usage);
+    template <typename T> void data(std::vector<T>& data, u32 usage) {
+        this->data(sizeof(T) * data.size(), data.data(), usage);
+    }
+
+    template <typename T, std::size_t N>
+    void data(std::array<T, N>& data, u32 usage) {
+        this->data(sizeof(T) * N, data.data(), usage);
     }
 
   private:
