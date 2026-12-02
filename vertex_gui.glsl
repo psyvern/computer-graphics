@@ -3,13 +3,14 @@
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aTexCoord;
 
-uniform mat4 MVP;
+uniform mat3 MVP;
 
 out vec2 texture_coord;
 
 void main() {
     texture_coord = aTexCoord;
 
-    gl_Position = MVP * vec4(aPos, 0.0, 1.0);
+    vec3 pos = MVP * vec3(aPos, 1.0);
+    gl_Position = vec4(pos.xy, -1.0, 1.0);
 }
 

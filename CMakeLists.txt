@@ -11,10 +11,14 @@ find_package(assimp REQUIRED)
 include_directories(${CMAKE_SOURCE_DIR}/../stb)
 
 if (CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
-    message(FATAL_ERROR "Please select another Build Directory")
+	message(FATAL_ERROR "Please select another Build Directory")
 endif()
 
-add_executable(main main.cpp)
+add_executable(main
+	color.cpp
+	main.cpp
+)
+
 target_link_libraries(main
 	OpenGL::GL
 	GLEW

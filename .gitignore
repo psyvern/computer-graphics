@@ -13,6 +13,7 @@ OpenGL-tutorial_v*
 .DS_Store
 
 assimp
+.env
 .direnv
 stb
 .envrc

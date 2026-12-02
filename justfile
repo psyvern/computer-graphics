@@ -1,3 +1,5 @@
+set dotenv-load
+
 install:
     -git clone https://github.com/assimp/assimp
     -git clone https://github.com/nothings/stb
