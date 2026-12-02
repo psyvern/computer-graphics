@@ -407,6 +407,8 @@ class GameState {
 
     Texture2D font_texture;
 
+    std::shared_ptr<const TrackSegment> segment_template;
+
     void drawString(
         std::string text,
         float x,
@@ -536,19 +538,12 @@ void update(GLFWwindow* window, GameState* state);
 
 int main() {
     auto profile = TrackProfile::fromFile("profile.txt", 16);
-    auto segment = TrackSegment::fromFile("segment.txt", 32);
+    auto segment = std::make_shared<const TrackSegment>(TrackSegment::fromFile("segment.txt", 32));
 
     auto track = Track(profile);
 
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
-    track.append(std::make_shared<const TrackSegment>(segment));
+    track.append(segment);
+    track.append(segment);
 
     u8 TEXTURE[27 * 4] = { 0 };
     u32 i = 0;
@@ -658,7 +653,10 @@ int main() {
     state.guiShader.uniform("color", glm::vec4(1));
 
     state.track = track;
-    auto result = state.track.mesh();
+
+    state.segment_template = segment;
+
+    auto result = state.track.mesh(car.track_cursor);
     state.track_data = std::get<0>(result);
     state.track_indices = std::get<1>(result);
 
@@ -1108,6 +1106,8 @@ void update(GLFWwindow* window, GameState* state) {
     // camera_horizontal = 0;
     // camera_vertical = 0;
 
+    unsigned int previousSegment = car.track_cursor.segment;
+
     car.move(
         controls.vertical,
         controls.horizontal,
@@ -1115,6 +1115,12 @@ void update(GLFWwindow* window, GameState* state) {
         controls.boost,
         state->track
     );
+
+    if (state->track.updateTrack(previousSegment, car.track_cursor.segment, state->segment_template)) {
+        auto result = state->track.mesh(car.track_cursor);
+        state->track_data = std::get<0>(result);
+        state->track_indices = std::get<1>(result);
+    }
 
     // car.position.y = 1.0f;
     if (glfwGetKey(window, GLFW_KEY_R)) {

@@ -8,6 +8,7 @@
 
 #include <tuple>
 
+/* Compatible with **only one** track segment */
 #define LOOP_TRACK_FLAG false
 
 TrackNode TrackSegment::evaluateBezierPoint(const BezierKnot& a, const BezierKnot& b, float t) {
@@ -80,15 +81,31 @@ TrackNode TrackSegment::applyTilt(TrackNode current) {
 	return current;
 }
 
-static std::vector<BezierKnot> readPathKnots(const std::string& path) {
+static std::tuple<std::vector<BezierKnot>, TrackSegmentProperties> parseTrackSegment(const std::string& path) {
 	std::ifstream file(path);
 	if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
 
 	std::vector<BezierKnot> knots;
+	TrackSegmentProperties props{};
 	std::string line;
 
 	while (std::getline(file, line)) {
 		if (line.empty() || line[0] == '#') continue;
+
+		if (line[0] == '@') {
+			std::istringstream ss(line);
+			
+			std::string directive;
+			ss >> directive;
+
+			if (directive == "@weight") {
+				ss >> props.weight;
+			} else if (directive == "@tag") {
+				
+			}			
+			// TODO: add other directives
+			continue;
+		}
 
 		std::istringstream ss(line);
 		BezierKnot k;
@@ -102,18 +119,19 @@ static std::vector<BezierKnot> readPathKnots(const std::string& path) {
 		k.tilt = glm::radians(tiltDegrees);
 		knots.push_back(k);
 	}
-	return knots;
+
+	return { std::move(knots), props }; 
 }
 
-TrackSegment::TrackSegment(std::vector<BezierKnot> knots, int samplesPerCurve) : knots(std::move(knots)) {
+TrackSegment::TrackSegment(std::vector<BezierKnot> knots, TrackSegmentProperties props, int samplesPerCurve) : knots(std::move(knots)), properties(std::move(props)) {
 	if (this->knots.size() < 2) throw std::invalid_argument("Not enough knots to create a TrackSegment");
 	if (samplesPerCurve < 1) samplesPerCurve = 1;
-
 	build(samplesPerCurve);
 }
 
 TrackSegment TrackSegment::fromFile(const std::string& path, int samplesPerCurve) {
-	return TrackSegment(readPathKnots(path), samplesPerCurve);
+	auto result = parseTrackSegment(path);
+	return TrackSegment(std::get<0>(result), std::get<1>(result), samplesPerCurve);
 }
 
 void TrackSegment::build(int samplesPerCurve) {
@@ -158,9 +176,9 @@ TrackMesh::TrackMesh(const std::vector<TrackNode>& nodes, const TrackProfile& pr
 	for (int i = 0; i < nodes.size(); i++) {
 		if (i > 0) distance += glm::length(nodes[i].position - nodes[i - 1].position);
 
-		TrackNode n = nodes[i];
+		const TrackNode& n = nodes[i];
 		for (int j = 0; j < points.size(); ++j) {
-			ProfilePoint p = points[j];
+			const ProfilePoint& p = points[j];
 			TrackVertex v;
 
 			v.position = n.position + n.right * p.position.x + n.tiltedUp * p.position.y;
@@ -315,14 +333,13 @@ ProfileContact TrackProfile::getProfileContact(glm::vec2 point) const {
 TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const {
 	bool exit = true;
 	glm::vec3 localPosition;
-	std::vector<TrackNode> nodes;
 	unsigned int i;
 	const PlacedSegment* currentSegment = nullptr;
 
 	do {
 		currentSegment = &placedSegments.at(cursor.segment);
 		localPosition = (*currentSegment).toLocal * glm::vec4(position, 1.0f);
-		nodes = (*currentSegment).segment->getNodes();
+		const std::vector<TrackNode>& nodes = (*currentSegment).segment->getNodes();
 	
 		const unsigned int last = nodes.size() - 2;
 		i = std::min(cursor.node, last);
@@ -353,6 +370,8 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 			} else exit = true;
 		}
 	} while (!exit);
+
+	const std::vector<TrackNode>& nodes = (*currentSegment).segment->getNodes();
 
 	cursor.node = i;
 	const TrackNode& current = nodes[i];
@@ -401,11 +420,16 @@ FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& curs
 	};
 }
 
-std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh() const {
+std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh(const TrackCursor& cursor) const {
 	std::vector<TrackNode> nodes;
 
-	/* Right now the mesh contains all nodes from all segments, we will need to implement streaming later */
-	for (int i = 0; i < placedSegments.size(); i++) {
+	unsigned int currentSegment = cursor.segment;
+	unsigned int forwardOffset = 1, backwardsOffset = 1;
+
+	int start = std::max(static_cast<int>(currentSegment - backwardsOffset), 0);
+	int end = std::min(static_cast<int>(placedSegments.size()) - 1, static_cast<int>(currentSegment + forwardOffset));
+
+	for (int i = start; i <= end; i++) {
 		const std::vector<TrackNode>& currentNodes = placedSegments.at(i).segment->getNodes();
 		for (int j = 0; j < currentNodes.size(); j++) {
 			nodes.push_back(placedSegments.at(i).nodeToWorld(currentNodes[j]));
@@ -461,4 +485,12 @@ void Track::append(std::shared_ptr<const TrackSegment> segment) {
 		inverse(toWorld),
 		distanceFromStart
 	});
+}
+
+bool Track::updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment) {
+	if (currentSegment > previousSegment) {
+		append(nextSegment);
+		return true;
+	}
+	return (currentSegment < previousSegment);
 }
