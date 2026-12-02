@@ -6,6 +6,7 @@
 
 #include "assets.h"
 #include "bezier.cpp"
+#include "controls.hpp"
 #include "font.cpp"
 #include "glm_format.cpp"
 #include "gui.hpp"
@@ -393,11 +394,6 @@ class GameState {
     bool in_title_menu = true;
     bool in_pause_menu = false;
 
-    bool start_prev_pressed = false;
-    bool pause_prev_pressed = false;
-    bool next_prev_pressed = false;
-    bool mouse_prev_pressed = false;
-
     ShaderProgram pbrShaderProgram;
     ShaderProgram shaderProgramOrange;
     ShaderProgram shaderProgramYellow;
@@ -422,23 +418,13 @@ class GameState {
     VBO VBO1 = VBO::empty();
     VBO pbrVBO = VBO::empty();
 
+    // The inputs of the last frame
+    Controls controls;
+
     std::vector<Particle> particles;
 
     Difficulty difficulty = Difficulty::Medium;
 };
-
-bool readMouseGui(GLFWwindow* window, GameState* state, float& gx, float& gy) {
-    double mx, my;
-    glfwGetCursorPos(window, &mx, &my);
-    gx = static_cast<float>(mx) / 3.0f;
-    gy = static_cast<float>(my) / 3.0f;
-
-    bool mouse_pressed =
-        glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-    bool just_clicked = mouse_pressed && !state->mouse_prev_pressed;
-    state->mouse_prev_pressed = mouse_pressed;
-    return just_clicked;
-}
 
 void updateCamera(float camera_vertical, bool align_with_car) {
     if (align_with_car && car.on_floor) {
@@ -475,7 +461,7 @@ void updateCamera(float camera_vertical, bool align_with_car) {
 }
 
 void render(GameState* state);
-void update(GLFWwindow* window, GameState* state);
+void update(GLFWwindow* window, GameState& state);
 
 float get_scale() {
     auto env = std::getenv("SCALE");
@@ -596,7 +582,7 @@ int main() {
             .cursors = {
                 glfwCreateStandardCursor(GLFW_HAND_CURSOR)
             },
-        }
+        },
     };
     state.car_mesh = Mesh::read("./car.obj");
     state.wheel_mesh = Mesh::read("./wheel.obj");
@@ -699,7 +685,7 @@ int main() {
 
             state.count += 1;
             state.count %= 512;
-            update(window, &state);
+            update(window, state);
 
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             render(&state);
@@ -1001,74 +987,7 @@ void render(GameState* state) {
     game_gui(*state, state->renderer, vec2(window_width, window_height));
 }
 
-class Controls {
-  public:
-    bool start;
-    bool pause;
-    bool next_frame;
-
-    float horizontal;
-    float vertical;
-
-    float camera_horizontal;
-    float camera_vertical;
-
-    bool boost;
-    bool jump;
-
-    bool exit;
-
-    static Controls read(GLFWwindow* window) {
-        Controls result;
-
-        result.start = (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS) ||
-                       (glfwGetKey(window, GLFW_KEY_KP_ENTER) == GLFW_PRESS);
-        result.pause = glfwGetKey(window, GLFW_KEY_P);
-        result.next_frame = glfwGetKey(window, GLFW_KEY_L);
-
-        result.horizontal =
-            glfwGetKey(window, GLFW_KEY_D) - glfwGetKey(window, GLFW_KEY_A);
-        result.vertical =
-            glfwGetKey(window, GLFW_KEY_W) - glfwGetKey(window, GLFW_KEY_S);
-
-        result.camera_horizontal = glfwGetKey(window, GLFW_KEY_LEFT) -
-                                   glfwGetKey(window, GLFW_KEY_RIGHT);
-        result.camera_vertical =
-            glfwGetKey(window, GLFW_KEY_UP) - glfwGetKey(window, GLFW_KEY_DOWN);
-
-        result.boost = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT);
-        result.jump = glfwGetKey(window, GLFW_KEY_SPACE);
-
-        result.exit = glfwGetKey(window, GLFW_KEY_ESCAPE);
-
-        for (int i = 0; i <= GLFW_JOYSTICK_LAST; i++) {
-            auto present = glfwJoystickPresent(i);
-            if (present) {
-                int count;
-
-                auto buttons = glfwGetJoystickButtons(i, &count);
-                for (int j = 0; j < count; j++) {
-                    std::println("button {} = {}", j, buttons[j]);
-                }
-
-                auto axes = glfwGetJoystickAxes(i, &count);
-                for (int j = 0; j < count; j++) {
-                    std::println("axis {} = {}", j, axes[j]);
-                }
-
-                result.jump = buttons[0];
-                result.boost = buttons[1];
-
-                result.horizontal = std::clamp(axes[0] * 2.0f, -1.0f, 1.0f);
-                result.vertical = std::clamp(-axes[1] * 2.0f, -1.0f, 1.0f);
-            }
-        }
-
-        return result;
-    }
-};
-
-void update(GLFWwindow* window, GameState* state) {
+void update(GLFWwindow* window, GameState& state) {
     auto controls = Controls::read(window);
 
     if (controls.exit) {
@@ -1076,53 +995,47 @@ void update(GLFWwindow* window, GameState* state) {
         return;
     }
 
-    if (glfwGetKey(window, GLFW_KEY_N)) {
-        state->renderer.scale = fmax(1.0f, state->renderer.scale - 1.0f);
+    if (controls.scale_change != 0 &&
+        controls.scale_change != state.controls.scale_change) {
+        state.renderer.scale = std::clamp(
+            state.renderer.scale + controls.scale_change, 1.0f, 8.0f
+        );
     }
 
-    if (glfwGetKey(window, GLFW_KEY_M)) {
-        state->renderer.scale += 1.0f;
-    }
-
-    if (glfwGetKey(window, GLFW_KEY_0)) {
-        state->renderer.scale = 3.0f;
+    if (controls.scale_reset) {
+        state.renderer.scale = 3.0f;
     }
 
     {
         double x, y;
         glfwGetCursorPos(window, &x, &y);
-        state->renderer.mouse =
-            vec2(x, y) * state->renderer.monitor_scale / state->renderer.scale;
+        state.renderer.mouse =
+            vec2(x, y) * state.renderer.monitor_scale / state.renderer.scale;
     }
 
-    float gx, gy;
-    bool just_clicked = readMouseGui(window, state, gx, gy);
-    state->renderer.press = just_clicked;
+    state.renderer.press = controls.mouse_left && !state.controls.mouse_left;
 
-    bool start_just_pressed = controls.start && !state->start_prev_pressed;
-    state->start_prev_pressed = controls.start;
-
-    if (controls.pause) {
-        if (!state->pause_prev_pressed) {
-            state->in_pause_menu = !state->in_pause_menu;
-        }
+    if (controls.pause && !state.controls.pause && !state.in_title_menu) {
+        state.in_pause_menu = !state.in_pause_menu;
     }
-    state->pause_prev_pressed = controls.pause;
 
-    bool skip_frame = state->in_pause_menu &&
-                      !(controls.next_frame && !state->next_prev_pressed);
-    state->next_prev_pressed = controls.next_frame;
+    bool skip_frame = state.in_pause_menu &&
+                      !(controls.next_frame && !state.controls.next_frame);
+
+    state.controls = controls;
 
     if (skip_frame)
         return;
+
+    // Update world
 
     car.move(
         controls.vertical,
         controls.horizontal,
         controls.jump,
         controls.boost,
-        state->track,
-        difficultySpeedMultiplier(state->difficulty)
+        state.track,
+        difficultySpeedMultiplier(state.difficulty)
     );
 
     if (glfwGetKey(window, GLFW_KEY_R)) {
@@ -1131,11 +1044,11 @@ void update(GLFWwindow* window, GameState* state) {
 
     updateCamera(controls.camera_vertical, true);
 
-    for (auto& particle : state->particles) {
+    for (auto& particle : state.particles) {
         particle.lifetime -= 1;
     }
-    std::erase_if(state->particles, [](auto x) { return x.lifetime == 0; });
-    state->particles.push_back({ car.position, vec3(0.1), 20 });
+    std::erase_if(state.particles, [](auto x) { return x.lifetime == 0; });
+    state.particles.push_back({ car.position, vec3(0.1), 20 });
 }
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {

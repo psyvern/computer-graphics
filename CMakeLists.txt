@@ -16,6 +16,7 @@ endif()
 
 add_executable(main
 	color.cpp
+	controls.cpp
 	main.cpp
 )
 
