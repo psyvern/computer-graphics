@@ -284,6 +284,14 @@ class Texture2D {
             id, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR
         );
 
+        // Convert alpha-only texture to white + alpha
+        if (!rgb) {
+            glTextureParameteri(id, GL_TEXTURE_SWIZZLE_R, GL_ONE);
+            glTextureParameteri(id, GL_TEXTURE_SWIZZLE_G, GL_ONE);
+            glTextureParameteri(id, GL_TEXTURE_SWIZZLE_B, GL_ONE);
+            glTextureParameteri(id, GL_TEXTURE_SWIZZLE_A, GL_RED);
+        }
+
         return Texture2D(id);
     }
 

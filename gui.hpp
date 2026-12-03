@@ -109,6 +109,17 @@ class Text : public Element {
     void render(GuiContext context) override;
 };
 
+class Image : public Element {
+  private:
+    Texture2D& texture;
+
+  public:
+    Image(Texture2D& texture);
+
+    vec2 measure(vec2 parent) override;
+    void render(GuiContext context) override;
+};
+
 class Spacer : public Element {
   private:
     bool horizontal;

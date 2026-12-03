@@ -8,6 +8,5 @@ uniform vec4 color;
 in vec2 texture_coord;
 
 void main() {
-    float alpha = texture(font_texture, texture_coord).x;
-    FragColor = color * alpha;
+    FragColor = color * texture(font_texture, texture_coord);
 }

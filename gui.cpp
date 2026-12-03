@@ -182,6 +182,25 @@ void Text::render(GuiContext context) {
     draw_elements(indices);
 }
 
+Image::Image(Texture2D& texture) : texture(texture) {}
+
+vec2 Image::measure(vec2 parent) { return parent; }
+
+void Image::render(GuiContext context) {
+    texture.bind();
+    context.renderer.shader.use();
+
+    context.renderer.shader.uniform("MVP", context.transform);
+
+    auto size = this->measure(context.size);
+
+    auto values = rect_vertices(vec2(0), size);
+    context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
+    context.renderer.vao.bind();
+    context.renderer.shader.uniform("color", Color::White);
+    draw_elements(RECT_INDICES);
+}
+
 vec2 Spacer::measure(vec2 parent) {
     return {
         horizontal ? parent.x : 0,
@@ -311,13 +330,47 @@ template <typename T> void Button<T>::render(GuiContext context) {
         context.renderer.mouse, context.offset, context.offset + size
     );
 
-    auto values = rect_vertices(vec2(0), size);
-    context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
-    context.renderer.vao.bind();
-    context.renderer.shader.uniform("color", border);
-    draw_elements(RECT_INDICES);
+    {
+        std::array values = {
+            rect_vertices(vec2(0), vec2(size.x, 1)),
+            rect_vertices(vec2(0, 1), vec2(1, size.y - 1)),
+            rect_vertices(vec2(0, size.y - 1), size),
+            rect_vertices(vec2(size.x - 1, 1), vec2(size.x, size.y - 1)),
+        };
+        context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
+        context.renderer.vao.bind();
+        context.renderer.shader.uniform("color", border);
+        draw_elements(
+            {
+                {
+                 0,  1,
+                 3, },
+                {
+                 1,  2,
+                 3, },
+                {
+                 4,  5,
+                 7, },
+                {
+                 5,  6,
+                 7, },
+                {
+                 8,  9,
+                 11, },
+                {
+                 9, 10,
+                 11, },
+                {
+                 12, 13,
+                 15, },
+                {
+                 13, 14,
+                 15, },
+        }
+        );
+    }
 
-    values = rect_vertices(vec2(1), size - vec2(1));
+    auto values = rect_vertices(vec2(1), size - vec2(1));
     context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
     context.renderer.vao.bind();
     context.renderer.shader.uniform("color", hovered ? bg : 0xFF222222);
@@ -343,7 +396,7 @@ template <typename T> vec2 Bounded<T>::measure(vec2 parent) {
 }
 
 template <typename T> void Bounded<T>::render(GuiContext context) {
-    auto content_size = content.measure(context.size);
+    auto content_size = content.measure(size);
     context.child(content, content_size, (size - content_size) / 2.0f);
 }
 
