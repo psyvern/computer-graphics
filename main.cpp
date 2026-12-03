@@ -384,6 +384,7 @@ class GameState {
     Texture2D rainbow_texture = Texture2D::empty();
     Texture2D white_texture = Texture2D::empty();
     Texture2D car_texture = Texture2D::empty();
+    Texture2D track_texture = Texture2D::empty();
 
     ShaderProgram pbrShaderProgram;
     ShaderProgram shaderProgramOrange;
@@ -407,7 +408,7 @@ class GameState {
 
     Texture2D font_texture;
 
-    std::shared_ptr<const TrackSegment> segment_template;
+    TrackGenerator gen;
 
     void drawString(
         std::string text,
@@ -538,12 +539,11 @@ void update(GLFWwindow* window, GameState* state);
 
 int main() {
     auto profile = TrackProfile::fromFile("profile.txt", 16);
-    auto segment = std::make_shared<const TrackSegment>(TrackSegment::fromFile("segment.txt", 32));
 
+    TrackGenerator gen = TrackGenerator::fromDirectory("segments");
     auto track = Track(profile);
-
-    track.append(segment);
-    track.append(segment);
+    track.append(gen.next());
+    track.append(gen.next());
 
     u8 TEXTURE[27 * 4] = { 0 };
     u32 i = 0;
@@ -648,13 +648,13 @@ int main() {
     state.rainbow_texture = Texture2D::create(9, 3, TEXTURE, true);
     state.white_texture = Texture2D::create(1, 1, assets::texture::WHITE);
     state.car_texture = Texture2D::read("./car.png");
+    state.track_texture = Texture2D::read("./rainbow_road.png", false);
 
     state.shaderProgramOrange.uniform("MVP", glm::mat4(1));
     state.guiShader.uniform("color", glm::vec4(1));
 
     state.track = track;
-
-    state.segment_template = segment;
+    state.gen = gen;
 
     auto result = state.track.mesh(car.track_cursor);
     state.track_data = std::get<0>(result);
@@ -940,7 +940,7 @@ void render(GameState* state) {
     }
 
 
-    state->white_texture.bind();
+    state->track_texture.bind();
     state->pbrShaderProgram.uniform("MVP", projection * view);
     state->pbrVBO.data(&state->track_data, GL_STATIC_DRAW);
 
@@ -1116,7 +1116,7 @@ void update(GLFWwindow* window, GameState* state) {
         state->track
     );
 
-    if (state->track.updateTrack(previousSegment, car.track_cursor.segment, state->segment_template)) {
+    if (state->track.updateTrack(previousSegment, car.track_cursor.segment, state->gen.next())) {
         auto result = state->track.mesh(car.track_cursor);
         state->track_data = std::get<0>(result);
         state->track_indices = std::get<1>(result);
@@ -1136,7 +1136,7 @@ void update(GLFWwindow* window, GameState* state) {
         camera.yaw += angle * 0.125f;
     }
 
-    camera.yaw += controls.camera_horizontal * 30;
+    camera.yaw += controls.camera_horizontal * glm::radians(45.0f);
 
     while (camera.yaw > pi)
         camera.yaw -= 2.0f * pi;
@@ -1161,7 +1161,7 @@ void update(GLFWwindow* window, GameState* state) {
 
     camera.target = car.position + offset;
 
-    camera.yaw -= controls.camera_horizontal * 30;
+    camera.yaw -= controls.camera_horizontal * glm::radians(45.0f);
 
     for (auto& particle : state->particles) {
         particle.lifetime -= 1;

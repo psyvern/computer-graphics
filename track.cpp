@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <sstream>
+#include <filesystem>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/geometric.hpp>
@@ -171,6 +172,7 @@ TrackMesh::TrackMesh(const std::vector<TrackNode>& nodes, const TrackProfile& pr
 
 	const std::vector<ProfilePoint>& points = profile.getPoints();
 	float width = profile.getWidth();
+	const float trackTextureAspectRatio = 2.0f;
 	
 	float distance = 0.0f;
 	for (int i = 0; i < nodes.size(); i++) {
@@ -183,7 +185,7 @@ TrackMesh::TrackMesh(const std::vector<TrackNode>& nodes, const TrackProfile& pr
 
 			v.position = n.position + n.right * p.position.x + n.tiltedUp * p.position.y;
 			v.normal = n.right * p.normal.x + n.tiltedUp * p.normal.y;
-			v.uv = glm::vec2(p.u / width, distance);
+			v.uv = glm::vec2(p.u / width, distance * trackTextureAspectRatio / width);
 			vertices.push_back(v);
 		}
 	}
@@ -443,7 +445,7 @@ std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh(const Trac
 	for (const TrackVertex& v : mesh.getVertices()) {
 		data.insert(data.end(), {
 			v.position.x, v.position.y, v.position.z,
-			v.normal.x, v.normal.y, v.normal.z,
+			1.0f, 1.0f, 1.0f,
 			v.uv.x, v.uv.y,
 			v.normal.x, v.normal.y, v.normal.z
 		});
@@ -493,4 +495,26 @@ bool Track::updateTrack(unsigned int previousSegment, unsigned int currentSegmen
 		return true;
 	}
 	return (currentSegment < previousSegment);
+}
+
+/**
+ * Loads all *.txt files inside the `path` directory as TrackSegment objects for TrackGeneration.
+ */
+TrackGenerator TrackGenerator::fromDirectory(const std::string& path) {
+	std::vector<std::shared_ptr<const TrackSegment>> segments;
+
+	for (const auto& entry : std::filesystem::directory_iterator(path)) {
+		if (entry.is_regular_file() && entry.path().extension() == ".txt") {
+			segments.push_back(std::make_shared<const TrackSegment>(
+				TrackSegment::fromFile(entry.path().string(), 32)
+			));
+		}
+	}
+
+	return TrackGenerator(segments);
+}
+
+std::shared_ptr<const TrackSegment> TrackGenerator::next() {
+	std::uniform_int_distribution<size_t> dist(0, segments.size() - 1);
+	return segments[dist(gen)];
 }

@@ -6,6 +6,7 @@
 #include <string>
 #include <memory>
 #include <deque>
+#include <random>
 
 struct BezierKnot {
 	glm::vec3 point;
@@ -206,12 +207,13 @@ class TrackGenerator {
 private:
 	
 	std::vector<std::shared_ptr<const TrackSegment>> segments;
+	std::mt19937 gen{std::random_device{}()};
 
 public:
 	
 	TrackGenerator() = default;
 	TrackGenerator(std::vector<std::shared_ptr<const TrackSegment>> segments) : segments(std::move(segments)) { };
 	void addSegment(const std::shared_ptr<const TrackSegment>& segment) { segments.push_back(segment); };
-	std::shared_ptr<const TrackSegment> next();	// TODO
-
+	std::shared_ptr<const TrackSegment> next();
+	static TrackGenerator fromDirectory(const std::string& path);
 };
