@@ -400,6 +400,7 @@ class GameState {
 
     Texture2D rainbow_texture = Texture2D::empty();
     Texture2D car_texture = Texture2D::empty();
+    Texture2D track_texture = Texture2D::empty();
 
     GuiRenderer renderer;
 
@@ -422,7 +423,7 @@ class GameState {
     Controls controls;
 
     std::vector<Particle> particles;
-
+    TrackGenerator gen;
     Difficulty difficulty = Difficulty::Medium;
 };
 
@@ -448,7 +449,8 @@ void updateCamera(float camera_vertical, bool align_with_car) {
         cos(camera.yaw),
     };
 
-    auto offset = camera_vertical == 0 ? glm::normalize(vec3(0, 0.5, 0) + front)
+    auto offset = camera_vertical == 0
+                      ? glm::normalize(vec3(0, 0.5, 0) + front)
                   : camera_vertical > 0 ? vec3(0, 1, 0)
                                         : front;
 
@@ -477,8 +479,11 @@ float get_scale() {
 
 int main() {
     auto profile = TrackProfile::fromFile("profile.txt", 16);
-    auto segment = TrackSegment::fromFile("segment.txt", 32);
-    auto track = Track(segment, profile);
+
+    TrackGenerator gen = TrackGenerator::fromDirectory("segments");
+    auto track = Track(profile);
+    track.append(gen.next());
+    track.append(gen.next());
 
     u8 TEXTURE[27 * 4] = { 0 };
     u32 i = 0;
@@ -590,6 +595,7 @@ int main() {
 
     state.rainbow_texture = Texture2D::create(9, 3, TEXTURE, true);
     state.car_texture = Texture2D::read("./car.png");
+    state.track_texture = Texture2D::read("./rainbow_road.png", false);
     state.renderer.white_texture =
         Texture2D::create(1, 1, assets::texture::WHITE);
 
@@ -597,11 +603,13 @@ int main() {
     state.renderer.shader.uniform("color", glm::vec4(1));
 
     state.track = track;
-    auto result = state.track.mesh();
+    state.gen = gen;
+
+    auto result = state.track.mesh(car.track_cursor);
     state.track_data = std::get<0>(result);
     state.track_indices = std::get<1>(result);
 
-    const auto& first = state.track.getNodes().front();
+    const auto& first = state.track.getFirstNode();
     car.position = first.position;
     car.orientation = glm::quatLookAt(first.forward, first.tiltedUp);
     camera.yaw = car.yaw();
@@ -967,7 +975,7 @@ void render(GameState* state) {
         state->wheel_mesh.draw(&state->pbrVBO);
     }
 
-    state->renderer.white_texture.bind();
+    state->track_texture.bind();
     state->pbrShaderProgram.uniform("MVP", projection * view);
     state->pbrVBO.data(state->track_data, GL_STATIC_DRAW);
 
@@ -1027,7 +1035,7 @@ void update(GLFWwindow* window, GameState& state) {
     if (skip_frame)
         return;
 
-    // Update world
+    unsigned int previousSegment = car.track_cursor.segment;
 
     car.move(
         controls.vertical,
@@ -1037,6 +1045,13 @@ void update(GLFWwindow* window, GameState& state) {
         state.track,
         difficultySpeedMultiplier(state.difficulty)
     );
+
+    if (car.track_cursor.segment != previousSegment &&
+        state.track.updateTrack(previousSegment, car.track_cursor.segment, state.gen.next())) {
+        auto result = state.track.mesh(car.track_cursor);
+        state.track_data = std::get<0>(result);
+        state.track_indices = std::get<1>(result);
+    }
 
     if (glfwGetKey(window, GLFW_KEY_R)) {
         car.orientation = quat();
