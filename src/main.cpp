@@ -277,19 +277,18 @@ class Car {
     }
 
     void move(
-        Controls controls,
+        float vertical,
+        float horizontal,
+        bool space,
+        bool fast,
         const Track& track,
         float speed_multiplier = 1.5f
     ) {
-        auto is_turning = controls.horizontal != 0.0f;
-
         // speed_multiplier defined by difficulty
-        auto max_speed = (controls.boost ? MAX_BOOST_SPEED : MAX_SPEED) *
-                         (is_turning ? TURN_SPEED_MULTIPLIER : 1) *
-                         speed_multiplier;
+        auto max_speed = (float) (fast * 3 + 1) * speed_multiplier;
 
         if (on_floor) {
-            wheel_direction = controls.horizontal;
+            wheel_direction = horizontal;
         } else {
             wheel_direction = 0;
         }
@@ -298,46 +297,35 @@ class Car {
         float pitch = 0;
         float roll = 0;
 
+        const float FLIP_TIME = 30.0f;
+
         if (rotation_speed == vec2(0)) {
             if (on_floor)
-                yaw -= glm::radians(
-                    controls.horizontal * 3.0f * controls.vertical
-                );
+                yaw -= glm::radians(horizontal * 3.0f * vertical);
             else {
-                if (controls.boost) {
-                    roll -= 3 * glm::radians(controls.horizontal);
+                if (fast) {
+                    roll -= 3 * glm::radians(horizontal);
                 } else {
-                    yaw -= 3 * glm::radians(controls.horizontal);
+                    yaw -= 3 * glm::radians(horizontal);
                 }
-                pitch -= 3 * glm::radians(controls.vertical);
+                pitch -= 3 * glm::radians(vertical);
             }
         }
 
         if (on_floor) {
             auto front = this->orientation * vec3(0, 0, -1);
-            auto acceleration =
-                (controls.boost ? BOOST_ACCELERATION : ACCELERATION) *
-                (is_turning ? TURN_SPEED_MULTIPLIER : 1);
-            speed += controls.vertical * acceleration * front;
-
-            auto speed_magnitude = glm::length(speed);
-            if (speed_magnitude > 0.0f) {
-                if (speed_magnitude < DRAG) {
-                    speed = vec3(0);
-                } else {
-                    speed -= DRAG * glm::normalize(speed);
-                }
-            }
-
-            // This is already horizontal, since we're on the floor
-            if (glm::length(speed) > max_speed) {
-                speed = glm::normalize(speed) * max_speed;
+            speed += max_speed * vertical * 0.1f * front;
+            auto speed_horizontal = vec2(speed.x, speed.z);
+            if (glm::length(speed_horizontal) > max_speed) {
+                speed_horizontal = glm::normalize(speed_horizontal) * max_speed;
+                speed.x = speed_horizontal.x;
+                speed.z = speed_horizontal.y;
             }
         }
 
         auto front = this->front();
 
-        if (controls.jump) {
+        if (space) {
             if (on_floor && !space_last_pressed) {
                 speed += this->orientation * vec3(0, 1, 0) * 0.25f;
                 on_floor = false;
@@ -345,13 +333,12 @@ class Car {
                 auto right = glm::cross(front, { 0, 1, 0 });
 
                 if (jump_state == 1 && !space_last_pressed) {
-                    rotation_speed =
-                        vec2(-controls.horizontal, -controls.vertical);
+                    rotation_speed = vec2(-horizontal, -vertical);
                     if (rotation_speed != vec2(0)) {
                         jump_state = -FLIP_TIME;
                         rotation_speed = glm::normalize(rotation_speed);
-                        speed = front * (controls.vertical * 0.3f) +
-                                right * (controls.horizontal * 0.3f);
+                        speed = front * (vertical * 0.3f) +
+                                right * (horizontal * 0.3f);
                     } else {
                         auto up = orientation * vec3(0, 1, 0);
                         speed = up * 0.25f;
@@ -360,7 +347,7 @@ class Car {
             }
         }
 
-        space_last_pressed = controls.jump;
+        space_last_pressed = space;
 
         if (jump_state < 0) {
             roll += 2.0f * pi / FLIP_TIME * rotation_speed.x;
@@ -394,7 +381,7 @@ class Car {
 
             this->position = road.position;
             this->orientation = glm::quatLookAt(forward, road.up);
-            // this->speed = vec3(0);
+            this->speed = vec3(0);
             rotation_speed = vec2(0);
             jump_state = 1;
         }
@@ -696,34 +683,34 @@ int main() {
     );
 
     // Create ring of bouncy spheres and a tall box
-    {
-        std::array positions = {
-            vec3(0, 0, -5),
-            vec3(0, 0, -10),
-            vec3(2.5, 0, -7.5),
-            vec3(-2.5, 0, -7.5),
-        };
-        auto center = vec3(0, 0, -20);
-        auto radius = 2.5f;
-        int amount = 24;
+    // {
+    //     std::array positions = {
+    //         vec3(0, 0, -5),
+    //         vec3(0, 0, -10),
+    //         vec3(2.5, 0, -7.5),
+    //         vec3(-2.5, 0, -7.5),
+    //     };
+    //     auto center = vec3(0, 0, -20);
+    //     auto radius = 2.5f;
+    //     int amount = 24;
 
-        for (auto i = 0; i < amount; i++) {
-            auto angle = (f32) i / (f32) amount * glm::pi<f32>() * 2;
-            auto position =
-                vec3(glm::sin(angle), 0, glm::cos(angle)) * radius + center;
-            state.obstacles.push_back(
-                { std::make_shared<Sphere>(
-                    Sphere(position, (i == 0) ? 0.5f : 0.5f, 1.5f)
-                ) }
-            );
-        }
+    //     for (auto i = 0; i < amount; i++) {
+    //         auto angle = (f32) i / (f32) amount * glm::pi<f32>() * 2;
+    //         auto position =
+    //             vec3(glm::sin(angle), 0, glm::cos(angle)) * radius + center;
+    //         state.obstacles.push_back(
+    //             { std::make_shared<Sphere>(
+    //                 Sphere(position, (i == 0) ? 0.5f : 0.5f, 1.5f)
+    //             ) }
+    //         );
+    //     }
 
-        state.obstacles.push_back(
-            { std::make_shared<Box>(
-                Box(vec3(0, 0, -40), vec3(2, 5, 2), quat(), 0.25f)
-            ) }
-        );
-    }
+    //     state.obstacles.push_back(
+    //         { std::make_shared<Box>(
+    //             Box(vec3(0, 0, -40), vec3(2, 5, 2), quat(), 0.25f)
+    //         ) }
+    //     );
+    // }
 
     constexpr float FRAME_TIME = 1.f / MAX_FPS;
 
@@ -1148,7 +1135,12 @@ void update(GLFWwindow* window, GameState& state) {
     unsigned int previousSegment = car.track_cursor.segment;
 
     car.move(
-        controls, state.track, difficultySpeedMultiplier(state.difficulty)
+        controls.vertical,
+        controls.horizontal,
+        controls.jump,
+        controls.boost,
+        state.track,
+        difficultySpeedMultiplier(state.difficulty)
     );
 
     if (car.track_cursor.segment != previousSegment &&
