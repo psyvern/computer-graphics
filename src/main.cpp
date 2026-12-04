@@ -502,9 +502,9 @@ float get_scale() {
 }
 
 int main() {
-    auto profile = TrackProfile::fromFile("profile.txt", 16);
+    auto profile = TrackProfile::fromFile("assets/profile.txt", 16);
 
-    TrackGenerator gen = TrackGenerator::fromDirectory("segments");
+    TrackGenerator gen = TrackGenerator::fromDirectory("assets/segments");
     auto track = Track(profile);
     track.append(gen.next());
     track.append(gen.next());
@@ -613,14 +613,14 @@ int main() {
             },
         },
     };
-    state.car_mesh = Mesh::read("./car.obj");
-    state.wheel_mesh = Mesh::read("./wheel.obj");
-    state.cube_mesh = Mesh::read("./cube.obj");
-    state.sphere_mesh = Mesh::read("./sphere.obj");
+    state.car_mesh = Mesh::read("assets/car.obj");
+    state.wheel_mesh = Mesh::read("assets/wheel.obj");
+    state.cube_mesh = Mesh::read("assets/cube.obj");
+    state.sphere_mesh = Mesh::read("assets/sphere.obj");
 
     state.rainbow_texture = Texture2D::create(9, 3, TEXTURE, true);
-    state.car_texture = Texture2D::read("./car.png");
-    state.track_texture = Texture2D::read("./rainbow_road.png", false);
+    state.car_texture = Texture2D::read("assets/car.png");
+    state.track_texture = Texture2D::read("assets/rainbow_road.png", false);
     state.renderer.white_texture =
         Texture2D::create(1, 1, assets::texture::WHITE);
 

@@ -4,31 +4,31 @@
 namespace assets {
     namespace shader {
         const char VERTEX[] = {
-#embed "vertex.glsl"
+#embed "../assets/vertex.glsl"
         };
 
         const char VERTEX_PBR[] = {
-#embed "vertex_pbr.glsl"
+#embed "../assets/vertex_pbr.glsl"
         };
 
         const char VERTEX_GUI[] = {
-#embed "vertex_gui.glsl"
+#embed "../assets/vertex_gui.glsl"
         };
 
         const char FRAGMENT[] = {
-#embed "fragment.glsl"
+#embed "../assets/fragment.glsl"
         };
 
         const char FRAGMENT_1[] = {
-#embed "fragment1.glsl"
+#embed "../assets/fragment1.glsl"
         };
 
         const char FRAGMENT_PBR[] = {
-#embed "fragment_pbr.glsl"
+#embed "../assets/fragment_pbr.glsl"
         };
 
         const char FRAGMENT_GUI[] = {
-#embed "fragment_gui.glsl"
+#embed "../assets/fragment_gui.glsl"
         };
     }
 

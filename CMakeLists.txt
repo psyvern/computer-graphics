@@ -15,10 +15,10 @@ if (CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
 endif()
 
 add_executable(main
-	collision.cpp
-	color.cpp
-	controls.cpp
-	main.cpp
+	src/collision.cpp
+	src/color.cpp
+	src/controls.cpp
+	src/main.cpp
 )
 
 target_link_libraries(main

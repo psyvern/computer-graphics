@@ -1,6 +1,6 @@
 #pragma once
 
-#include "stb/stb_image.h"
+#include "../stb/stb_image.h"
 #include "types.h"
 #include <GL/glew.h>
 #include <cstdio>
