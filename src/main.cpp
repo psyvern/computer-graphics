@@ -925,16 +925,11 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                         .space()
                         .child(Text("MENU"))
                         .space()
-                        .child(
-                            List::h()
-                                .child(Text("CIAOOOOO"))
-                                .child(Button(
-                                    Text("RESUME").bounded({ 76, 18 }),
-                                    [&] { state.in_pause_menu = false; },
-                                    0xFF3A7BD5
-                                ))
-                                .align(Alignment::Center)
-                        )
+                        .child(Button(
+                            Text("RESUME").bounded({ 76, 18 }),
+                            [&] { state.in_pause_menu = false; },
+                            0xFF3A7BD5
+                        ))
                         .child(Button(
                             Text("QUIT GAME").bounded({ 96, 18 }),
                             [&] {
