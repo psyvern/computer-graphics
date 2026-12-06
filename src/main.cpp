@@ -509,20 +509,6 @@ int main() {
     track.append(gen.next());
     track.append(gen.next());
 
-    u8 TEXTURE[27 * 4] = { 0 };
-    u32 i = 0;
-    for (u32 r = 0; r < 3; r++) {
-        for (u32 g = 0; g < 3; g++) {
-            for (u32 b = 0; b < 3; b++) {
-                TEXTURE[i * 4 + 0] = r * 127;
-                TEXTURE[i * 4 + 1] = g * 127;
-                TEXTURE[i * 4 + 2] = b * 127;
-                TEXTURE[i * 4 + 3] = (0xFF * (27) / 27);
-                i += 1;
-            }
-        }
-    }
-
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
     if (!glfwInit()) {
         std::println(stderr, "Failed to initialize GLFW");
@@ -618,7 +604,17 @@ int main() {
     state.cube_mesh = Mesh::read("assets/cube.obj");
     state.sphere_mesh = Mesh::read("assets/sphere.obj");
 
-    state.rainbow_texture = Texture2D::create(9, 3, TEXTURE, true);
+    state.rainbow_texture = Texture2D::from_fn(
+        9,
+        3,
+        [](u32 x, u32 y) -> std::array<u8, 4> {
+            u8 r = y * 127;
+            u8 g = (x / 3) * 127;
+            u8 b = (x % 3) * 127;
+            return { r, g, b, 0xFF };
+        },
+        true
+    );
     state.car_texture = Texture2D::read("assets/car.png");
     state.track_texture = Texture2D::read("assets/rainbow_road.png", false);
     state.renderer.white_texture =

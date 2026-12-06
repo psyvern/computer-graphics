@@ -295,6 +295,28 @@ class Texture2D {
         return Texture2D(id);
     }
 
+    static Texture2D from_fn(
+        u32 width,
+        u32 height,
+        std::function<std::array<u8, 4>(u32 x, u32 y)> fn,
+        bool nearest = false
+    ) {
+        std::vector<u8> data;
+        data.reserve(4 * width * height);
+
+        for (u32 y = 0; y < height; y++) {
+            for (u32 x = 0; x < width; x++) {
+                auto [r, g, b, a] = fn(x, y);
+                data.push_back(r);
+                data.push_back(g);
+                data.push_back(b);
+                data.push_back(a);
+            }
+        }
+
+        return create(width, height, data.data(), nearest);
+    }
+
     static Texture2D read(std::string path, bool nearest = true) {
         i32 width, height, channels;
         u8* data = stbi_load(path.c_str(), &width, &height, &channels, 4);
