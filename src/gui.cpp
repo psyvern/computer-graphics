@@ -114,7 +114,11 @@ void Text::render(GuiContext context) {
             continue;
         }
 
-        c = c - '!';
+        if ('!' <= c && c <= '~')
+            c = c - '!' + 1;
+        else {
+            c = 0;
+        }
 
         float x1 = (current_x + 0) * 8.0f;
         float x2 = (current_x + 1) * 8.0f;
@@ -171,7 +175,7 @@ void Text::render(GuiContext context) {
     if (_shadow) {
         context.renderer.shader.uniform("color", { 0, 0, 0, 0.75 });
         context.renderer.shader.uniform(
-            "MVP", glm::translate(context.transform, vec2(1, 1))
+            "MVP", glm::translate(context.transform, vec2(1))
         );
         draw_elements(indices);
     }

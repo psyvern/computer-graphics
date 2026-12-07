@@ -4,7 +4,8 @@
 #include "types.h"
 #include <vector>
 
-static const u8 FONT[64][7] = {
+static const u8 FONT[65][7] = {
+    { 0x7F, 0x41, 0x59, 0x45, 0x49, 0x41, 0x7F }, // �
     { 0x1C, 0x1C, 0x1C, 0x18, 0x18, 0x00, 0x18 }, // !
     { 0x36, 0x36, 0x36, 0x00, 0x00, 0x00, 0x00 }, // "
     { 0x36, 0x7F, 0x36, 0x36, 0x36, 0x7F, 0x36 }, // #
@@ -134,7 +135,7 @@ static const u8 FONT[64][7] = {
 
 Texture2D fontTexture() {
     std::vector<u8> bytes = {};
-    bytes.reserve(64 * 8 * 8);
+    bytes.reserve(65 * 8 * 8);
 
     for (auto c : FONT) {
         for (auto y = 0; y < 7; y++) {
