@@ -11,6 +11,18 @@
 
 using glm::vec2, glm::mat3;
 
+// Helper to add customizable properties to an `Element`.
+// Adds a private field and a public setter.
+#define PROPERTY_HELPER(Self, Type, name, initial)                             \
+  private:                                                                     \
+    Type _##name = initial;                                                    \
+                                                                               \
+  public:                                                                      \
+    Self name(this Self self, Type name) {                                     \
+        self._##name = name;                                                   \
+        return self;                                                           \
+    }
+
 struct Vertex2D {
     vec2 pos;
     vec2 text;
@@ -93,17 +105,14 @@ class Widget : public Element {
 };
 
 class Text : public Element {
+    PROPERTY_HELPER(Text, Color, color, Color::White);
+    PROPERTY_HELPER(Text, bool, shadow, true);
+
   private:
     std::string text;
 
-    Color _color = Color::White;
-    bool _shadow = true;
-
   public:
-    Text(std::string text, Color color = Color::White);
-
-    Text color(this Text self, Color color);
-    Text shadow(this Text self, bool shadow);
+    Text(std::string text);
 
     vec2 measure(vec2 parent) override;
     void render(GuiContext context) override;
@@ -137,34 +146,30 @@ class Spacer : public Element {
 };
 
 template <typename T> class Button : public Element {
+    PROPERTY_HELPER(Button<T>, Color, bg, 0xFF222222);
+    PROPERTY_HELPER(Button<T>, Color, hover_bg, Color::Black);
+    PROPERTY_HELPER(Button<T>, Color, border, Color::White);
+    PROPERTY_HELPER(Button<T>, Padding, padding, 0);
+
   private:
     T content;
     std::function<void()> on_press;
 
-    Padding padding = 0;
-    Color bg;
-    Color border;
-
   public:
-    Button(
-        T content,
-        std::function<void()> on_press,
-        Color bg = Color::Black,
-        Color border = Color::White
-    );
+    Button(T content, std::function<void()> on_press);
 
     vec2 measure(vec2 parent) override;
     void render(GuiContext context) override;
 };
 
 class List : public Element {
+    PROPERTY_HELPER(List, Alignment, align, Alignment::Start);
+    PROPERTY_HELPER(List, f32, spacing, 0);
+
   private:
     bool horizontal;
     std::vector<std::pair<Widget, u16>> children;
     u16 total_weight = 0;
-
-    Alignment alignment = Alignment::Start;
-    float _spacing = 0;
 
     vec2 min_measure(vec2 parent);
 
@@ -183,9 +188,6 @@ class List : public Element {
     template <typename T> List child(this List self, T child, u16 weight = 0);
     // Appends a spacer to the list, with the specified weight
     List space(this List self, u16 weight = 1);
-
-    List align(this List self, Alignment alignment);
-    List spacing(this List self, float spacing);
 
     vec2 measure(vec2 parent) override;
     void render(GuiContext context) override;
@@ -217,20 +219,20 @@ template <typename T> class Bounded : public Element {
 
 // Adds padding and a background color to its content
 template <typename T> class Container : public Element {
+    PROPERTY_HELPER(Container<T>, Padding, padding, 0);
+    PROPERTY_HELPER(Container<T>, Color, bg, Color::Transparent);
+
   private:
-    Padding _padding = 0;
-    Color _bg = Color::Transparent;
     T content;
 
   public:
     Container(T content);
 
-    Container padding(this Container self, Padding padding);
-    Container bg(this Container self, Color bg);
-
     vec2 measure(vec2 parent) override;
     void render(GuiContext context) override;
 };
+
+#undef PROPERTY_HELPER
 
 // The .cpp file is implemented here because of templates
 #include "gui.cpp"

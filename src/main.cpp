@@ -776,12 +776,12 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
     auto result = List::v(
         Container(
             List::v(
-                Text("POS:", 0xFFCFCFCF),
+                Text("POS:").color(0xFFCFCFCF),
                 List::h(
                     List::v(
-                        Text("X", 0xFFFF3F3F),
-                        Text("Y", 0xFF3FFF3F),
-                        Text("Z", 0xFF3F3FFF)
+                        Text("X").color(0xFFFF3F3F),
+                        Text("Y").color(0xFF3FFF3F),
+                        Text("Z").color(0xFF3F3FFF)
                     ),
                     Text(
                         std::format(
@@ -799,12 +799,12 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
             .bg(0x3F000000),
         Container(
             List::v(
-                Text("SPEED:", 0xFFCFCFCF),
+                Text("SPEED:").color(0xFFCFCFCF),
                 List::h(
                     List::v(
-                        Text("X", 0xFF3FFFFF),
-                        Text("Y", 0xFFFF3FFF),
-                        Text("Z", 0xFFFFFF3F)
+                        Text("X").color(0xFF3FFFFF),
+                        Text("Y").color(0xFFFF3FFF),
+                        Text("Z").color(0xFFFFFF3F)
                     ),
                     Text(
                         std::format(
@@ -823,13 +823,13 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
             .bg(0x3F000000),
         Container(
             List::v(
-                Text("ROT:", 0xFFCFCFCF),
+                Text("ROT:").color(0xFFCFCFCF),
                 List::h(
                     List::v(
-                        Text("X", 0xFF3FFFFF),
-                        Text("Y", 0xFFFF3FFF),
-                        Text("Z", 0xFFFFFF3F),
-                        Text("W", 0xFFBFBFBF)
+                        Text("X").color(0xFF3FFFFF),
+                        Text("Y").color(0xFFFF3FFF),
+                        Text("Z").color(0xFFFFFF3F),
+                        Text("W").color(0xFFBFBFBF)
                     ),
                     Text(
                         std::format(
@@ -849,9 +849,9 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
             .bg(0x3F000000),
         Container(
             List::v(
-                Text("CURVE:", 0xFFCFCFCF),
+                Text("CURVE:").color(0xFFCFCFCF),
                 List::h(
-                    List::v(Text("T", 0xFFFF3F3F), Text("S", 0xFFFF3F3F)),
+                    List::v(Text("T\nS").color(0xFFFF3F3F)),
                     Text(
                         std::format("{:.3f}\n{:.3f}", car.track_t, car.track_s)
                     )
@@ -864,7 +864,8 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
 
         Container(
             List::h(
-                Text(std::format("{:.2f}", state.fps)), Text("FPS", 0xFFCFCFCF)
+                Text(std::format("{:.2f}", state.fps)),
+                Text("FPS").color(0xFFCFCFCF)
             )
                 .spacing(4)
         )
@@ -887,20 +888,16 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                         .space()
                         .child(Button(
                             Text("PLAY").bounded({ 72, 18 }),
-                            [&] { state.in_title_menu = false; },
-                            0xFF3A7BD5,
-                            0xFFFFFFFF
-                        ))
+                            [&] { state.in_title_menu = false; }
+                        ).hover_bg(0xFF3A7BD5))
                         .child(Button(
                             Text(difficultyLabel(state.difficulty))
                                 .bounded({ 152, 18 }),
                             [&] {
                                 state.difficulty =
                                     nextDifficulty(state.difficulty);
-                            },
-                            0xFFD9822B,
-                            0xFFFFFFFF
-                        ))
+                            }
+                        ).hover_bg(0xFFD9822B))
                         .space()
                         .align(Alignment::Center)
                         .spacing(8)
@@ -923,16 +920,14 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                         .space()
                         .child(Button(
                             Text("RESUME").bounded({ 76, 18 }),
-                            [&] { state.in_pause_menu = false; },
-                            0xFF3A7BD5
-                        ))
+                            [&] { state.in_pause_menu = false; }
+                        ).hover_bg(0xFF3A7BD5))
                         .child(Button(
                             Text("QUIT GAME").bounded({ 96, 18 }),
                             [&] {
                                 glfwSetWindowShouldClose(renderer.window, true);
-                            },
-                            0xFFB8333A
-                        ))
+                            }
+                        ).hover_bg(0xFFB8333A))
                         .space()
                         .align(Alignment::Center)
                         .spacing(8)

@@ -1,7 +1,7 @@
 #define GLM_ENABLE_EXPERIMENTAL
 
 #include "color.hpp"
-#include "glm_format.cpp"
+#include "glm_ext.hpp"
 #include "gui.hpp"
 #include "objects.cpp"
 #include "types.h"
@@ -56,17 +56,7 @@ static std::array<Triangle, 2> RECT_INDICES = {
     3,
 };
 
-Text::Text(std::string text, Color color) : text(text), _color(color) {}
-
-Text Text::color(this Text self, Color color) {
-    self._color = color;
-    return self;
-}
-
-Text Text::shadow(this Text self, bool shadow) {
-    self._shadow = shadow;
-    return self;
-}
+Text::Text(std::string text) : text(text) {}
 
 vec2 Text::measure(vec2 parent) {
     auto max_x = 0;
@@ -252,16 +242,6 @@ List List::space(this List self, u16 weight) {
     return self;
 }
 
-List List::align(this List self, Alignment alignment) {
-    self.alignment = alignment;
-    return self;
-}
-
-List List::spacing(this List self, float spacing) {
-    self._spacing = spacing;
-    return self;
-}
-
 vec2 List::measure(vec2 parent) {
     auto min = min_measure(parent);
     return {
@@ -289,9 +269,9 @@ void List::render(GuiContext context) {
         auto new_main = horizontal ? size.x : size.y;
         auto new_cross = horizontal ? size.y : size.x;
 
-        float offset = alignment == Alignment::Start    ? 0
-                       : alignment == Alignment::Center ? 0.5
-                                                        : 1;
+        float offset = _align == Alignment::Start    ? 0
+                       : _align == Alignment::Center ? 0.5
+                                                     : 1;
 
         context.child(
             child,
@@ -308,16 +288,11 @@ void List::render(GuiContext context) {
 }
 
 template <typename T>
-Button<T>::Button(
-    T content,
-    std::function<void()> on_press,
-    Color bg,
-    Color border
-)
-    : content(std::move(content)), on_press(on_press), bg(bg), border(border) {}
+Button<T>::Button(T content, std::function<void()> on_press)
+    : content(std::move(content)), on_press(on_press) {}
 
 template <typename T> vec2 Button<T>::measure(vec2 parent) {
-    auto padding = vec2(this->padding + 1) * 2.0f;
+    auto padding = vec2(this->_padding + 1) * 2.0f;
     return content.measure(parent - padding) + padding;
 }
 
@@ -327,7 +302,7 @@ template <typename T> void Button<T>::render(GuiContext context) {
 
     context.renderer.shader.uniform("MVP", context.transform);
 
-    auto padding = vec2(this->padding + 1) * 2.0f;
+    auto padding = vec2(this->_padding + 1) * 2.0f;
     auto size = this->measure(context.size - padding);
 
     auto hovered = inside_box(
@@ -343,7 +318,7 @@ template <typename T> void Button<T>::render(GuiContext context) {
         };
         context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
         context.renderer.vao.bind();
-        context.renderer.shader.uniform("color", border);
+        context.renderer.shader.uniform("color", _border);
         draw_elements(
             {
                 {
@@ -374,10 +349,20 @@ template <typename T> void Button<T>::render(GuiContext context) {
         );
     }
 
-    auto values = rect_vertices(vec2(1), size - vec2(1));
+    auto values = rect_vertices(vec2(1), size * vec2(1, 0.5) - vec2(1, 0));
     context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
     context.renderer.vao.bind();
-    context.renderer.shader.uniform("color", hovered ? bg : 0xFF222222);
+    context.renderer.shader.uniform(
+        "color", hovered ? _hover_bg.darker(0.1) : _bg
+    );
+    draw_elements(RECT_INDICES);
+
+    values = rect_vertices(size * vec2(0, 0.5) + vec2(1, 0), size - vec2(1));
+    context.renderer.vbo.data(values, GL_DYNAMIC_DRAW);
+    context.renderer.vao.bind();
+    context.renderer.shader.uniform(
+        "color", hovered ? _hover_bg : _bg.darker(0.1)
+    );
     draw_elements(RECT_INDICES);
 
     context.child(content, context.size - padding, padding / 2.0f);
@@ -406,18 +391,6 @@ template <typename T> void Bounded<T>::render(GuiContext context) {
 
 template <typename T>
 Container<T>::Container(T content) : content(std::move(content)) {}
-
-template <typename T>
-Container<T> Container<T>::padding(this Container<T> self, Padding padding) {
-    self._padding = padding;
-    return self;
-}
-
-template <typename T>
-Container<T> Container<T>::bg(this Container<T> self, Color bg) {
-    self._bg = bg;
-    return self;
-}
 
 template <typename T> vec2 Container<T>::measure(vec2 parent) {
     auto padding = vec2(this->_padding * 2);
