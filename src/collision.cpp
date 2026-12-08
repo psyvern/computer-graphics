@@ -11,6 +11,7 @@
 #include <glm/gtx/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <optional>
+#include <array>
 
 using glm::vec3, glm::vec4, glm::quat, glm::mat4;
 

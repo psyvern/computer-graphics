@@ -2,36 +2,6 @@
 #include <string>
 
 namespace assets {
-    namespace shader {
-        const char VERTEX[] = {
-#embed "../assets/vertex.glsl"
-        };
-
-        const char VERTEX_PBR[] = {
-#embed "../assets/vertex_pbr.glsl"
-        };
-
-        const char VERTEX_GUI[] = {
-#embed "../assets/vertex_gui.glsl"
-        };
-
-        const char FRAGMENT[] = {
-#embed "../assets/fragment.glsl"
-        };
-
-        const char FRAGMENT_1[] = {
-#embed "../assets/fragment1.glsl"
-        };
-
-        const char FRAGMENT_PBR[] = {
-#embed "../assets/fragment_pbr.glsl"
-        };
-
-        const char FRAGMENT_GUI[] = {
-#embed "../assets/fragment_gui.glsl"
-        };
-    }
-
     namespace texture {
         u8 WHITE[] = { 0xFF, 0xFF, 0xFF, 0xFF };
 

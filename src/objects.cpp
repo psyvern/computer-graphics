@@ -9,6 +9,7 @@
 #include <print>
 #include <string>
 #include <vector>
+#include <functional>
 
 #define DELETE_FUNCS(name, function, friendly)                                 \
   private:                                                                     \
@@ -198,12 +199,12 @@ class Shader {
         return create(GL_VERTEX_SHADER, string.c_str(), string.length());
     }
 
-    static Shader vertex(const char* string, size_t length) {
-        return create(GL_VERTEX_SHADER, string, length);
+    static Shader vertex(std::string string, size_t length) {
+        return create(GL_VERTEX_SHADER, string.c_str(), length);
     }
 
-    static Shader fragment(const char* string, size_t length) {
-        return create(GL_FRAGMENT_SHADER, string, length);
+    static Shader fragment(std::string string, size_t length) {
+        return create(GL_FRAGMENT_SHADER, string.c_str(), length);
     }
 
     DELETE_FUNCS(Shader, glDeleteShader, "shader")

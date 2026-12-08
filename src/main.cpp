@@ -17,6 +17,8 @@
 #include "objects.cpp"
 #include "track.cpp"
 #include "types.h"
+#include "path_utils.hpp"
+
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <assimp/Importer.hpp>
@@ -502,14 +504,20 @@ float get_scale() {
 }
 
 int main() {
-    auto profile = TrackProfile::fromFile("assets/profile.txt", 16);
+    auto profile = TrackProfile::fromFile(
+        path_utils::assetPath("assets/profile.txt").string(), 16
+    );
 
-    TrackGenerator gen = TrackGenerator::fromDirectory("assets/segments");
+    TrackGenerator gen = TrackGenerator::fromDirectory(
+        path_utils::assetPath("assets/segments").string()
+    );
     auto track = Track(profile);
     track.append(gen.next());
     track.append(gen.next());
 
+#if defined(__linux__)
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+#endif
     if (!glfwInit()) {
         std::println(stderr, "Failed to initialize GLFW");
         return -1;
@@ -555,25 +563,53 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-    auto vertexShader =
-        Shader::vertex(assets::shader::VERTEX, sizeof(assets::shader::VERTEX));
+    std::string vertexShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/vertex.glsl")
+    );
+    auto vertexShader = Shader::vertex(
+        vertexShaderString.c_str(), vertexShaderString.size()
+    );
+
+    std::string vertexPbrShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/vertex_pbr.glsl")
+    );
     auto vertexPbrShader = Shader::vertex(
-        assets::shader::VERTEX_PBR, sizeof(assets::shader::VERTEX_PBR)
+        vertexPbrShaderString.c_str(), vertexPbrShaderString.size()
+    );
+
+    std::string fragmentShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/fragment.glsl")
     );
     auto fragmentShader = Shader::fragment(
-        assets::shader::FRAGMENT, sizeof(assets::shader::FRAGMENT)
+        fragmentShaderString.c_str(), fragmentShaderString.size()
+    );
+
+    std::string fragment1ShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/fragment1.glsl")
     );
     auto fragment1Shader = Shader::fragment(
-        assets::shader::FRAGMENT_1, sizeof(assets::shader::FRAGMENT_1)
+        fragment1ShaderString.c_str(), fragment1ShaderString.size()
+    );
+
+    std::string fragmentPbrShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/fragment_pbr.glsl")
     );
     auto fragmentPbrShader = Shader::fragment(
-        assets::shader::FRAGMENT_PBR, sizeof(assets::shader::FRAGMENT_PBR)
+        fragmentPbrShaderString.c_str(), fragmentPbrShaderString.size()
+    );
+
+    std::string vertexGuiShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/vertex_gui.glsl")
     );
     auto vertexGuiShader = Shader::vertex(
-        assets::shader::VERTEX_GUI, sizeof(assets::shader::VERTEX_GUI)
+        vertexGuiShaderString.c_str(), vertexGuiShaderString.size()
+    );
+
+    std::string fragmentGuiShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/fragment_gui.glsl")
     );
     auto fragmentGuiShader = Shader::fragment(
-        assets::shader::FRAGMENT_GUI, sizeof(assets::shader::FRAGMENT_GUI)
+        fragmentGuiShaderString.c_str(), fragmentGuiShaderString.size()
     );
 
     GameState state = {
@@ -599,10 +635,14 @@ int main() {
             },
         },
     };
-    state.car_mesh = Mesh::read("assets/car.obj");
-    state.wheel_mesh = Mesh::read("assets/wheel.obj");
-    state.cube_mesh = Mesh::read("assets/cube.obj");
-    state.sphere_mesh = Mesh::read("assets/sphere.obj");
+    state.car_mesh =
+        Mesh::read(path_utils::assetPath("assets/car.obj").string());
+    state.wheel_mesh =
+        Mesh::read(path_utils::assetPath("assets/wheel.obj").string());
+    state.cube_mesh =
+        Mesh::read(path_utils::assetPath("assets/cube.obj").string());
+    state.sphere_mesh =
+        Mesh::read(path_utils::assetPath("assets/sphere.obj").string());
 
     state.rainbow_texture = Texture2D::from_fn(
         9,
@@ -615,8 +655,12 @@ int main() {
         },
         true
     );
-    state.car_texture = Texture2D::read("assets/car.png");
-    state.track_texture = Texture2D::read("assets/rainbow_road.png", false);
+    state.car_texture = Texture2D::read(
+        path_utils::assetPath("assets/car.png").string()
+    );
+    state.track_texture = Texture2D::read(
+        path_utils::assetPath("assets/rainbow_road.png").string(), false
+    );
     state.renderer.white_texture =
         Texture2D::create(1, 1, assets::texture::WHITE);
 
@@ -978,7 +1022,7 @@ void render(GameState* state) {
     transform = {
         vec3(1, 1, 0),
         vec3(0.25),
-        vec3(0, 0, ((float) state->count) / 512.0f * 2.0f * M_PIf),
+        vec3(0, 0, ((float) state->count) / 512.0f * 2.0f * static_cast<float>(pi)),
     };
 
     state->shaderProgramYellow.use();

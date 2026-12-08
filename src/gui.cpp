@@ -1,7 +1,6 @@
 #define GLM_ENABLE_EXPERIMENTAL
 
 #include "color.hpp"
-#include "glm_ext.hpp"
 #include "gui.hpp"
 #include "objects.cpp"
 #include "types.h"

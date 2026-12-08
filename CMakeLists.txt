@@ -21,6 +21,14 @@ add_executable(main
 	src/main.cpp
 )
 
+add_custom_target(copy_assets ALL
+	COMMAND ${CMAKE_COMMAND} -E copy_directory
+		"${CMAKE_SOURCE_DIR}/assets"
+		"$<TARGET_FILE_DIR:main>/assets"
+	VERBATIM
+)
+add_dependencies(main copy_assets)
+
 target_link_libraries(main
 	OpenGL::GL
 	GLEW

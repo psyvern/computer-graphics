@@ -1,5 +1,6 @@
 #include "controls.hpp"
 #include <print>
+#include <algorithm>
 
 Controls Controls::read(GLFWwindow* window) {
     Controls result;
