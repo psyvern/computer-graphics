@@ -39,19 +39,21 @@
 
 #define DELETE_FUNCS_2(name, function, friendly)                               \
   private:                                                                     \
-    name(u32 id) { this->id = id; }                                            \
+    u32 id;                                                                    \
+    name(u32 id) : id(id) {}                                                   \
                                                                                \
   public:                                                                      \
-    u32 id;                                                                    \
-                                                                               \
     static name empty() { return name(0); }                                    \
                                                                                \
     ~name() {                                                                  \
         if (id != 0) {                                                         \
             function(1, &id);                                                  \
-            /* printf("Deleted %s: %d\n", friendly, id); */                    \
+            /* std::println("Deleted {}: {}", friendly, id); */                \
         }                                                                      \
     }                                                                          \
+                                                                               \
+    name(const name&) = delete;                                                \
+    name& operator=(const name&) = delete;                                     \
                                                                                \
     name& operator=(name&& other) {                                            \
         if (this != &other) {                                                  \

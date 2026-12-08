@@ -12,11 +12,6 @@
 
 using glm::vec2, glm::mat3;
 
-bool inside_box(vec2 pos, vec2 top_left, vec2 bottom_right) {
-    return top_left.x <= pos.x && pos.x <= bottom_right.x &&
-           top_left.y <= pos.y && pos.y <= bottom_right.y;
-}
-
 template <std::size_t N> void draw_elements(std::array<Triangle, N> indices) {
     glDrawElements(GL_TRIANGLES, 3 * N, GL_UNSIGNED_INT, indices.data());
 }
@@ -304,7 +299,7 @@ template <typename T> void Button<T>::render(GuiContext context) {
     auto padding = vec2(this->_padding + 1) * 2.0f;
     auto size = this->measure(context.size - padding);
 
-    auto hovered = inside_box(
+    auto hovered = is_between(
         context.renderer.mouse, context.offset, context.offset + size
     );
 

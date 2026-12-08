@@ -12,12 +12,12 @@
 #include "collision.hpp"
 #include "controls.hpp"
 #include "font.cpp"
-#include "glm_format.cpp"
+#include "glm_ext.hpp"
 #include "gui.hpp"
 #include "objects.cpp"
+#include "path_utils.hpp"
 #include "track.cpp"
 #include "types.h"
-#include "path_utils.hpp"
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -242,6 +242,11 @@ Difficulty nextDifficulty(Difficulty d) {
     return Difficulty::Hard;
 }
 
+struct Obstacle {
+    std::shared_ptr<Collider> collider;
+    bool collision = false;
+};
+
 class Car {
   public:
     vec3 position = vec3(0, 0, -7.5);
@@ -281,6 +286,7 @@ class Car {
     void move(
         Controls controls,
         const Track& track,
+        std::vector<Obstacle>& obstacles,
         float speed_multiplier = 1.5f
     ) {
         auto is_turning = controls.horizontal != 0.0f;
@@ -301,17 +307,18 @@ class Car {
         float roll = 0;
 
         if (rotation_speed == vec2(0)) {
-            if (on_floor)
-                yaw -= glm::radians(
-                    controls.horizontal * 3.0f * controls.vertical
-                );
-            else {
+            if (on_floor) {
+                yaw -= controls.horizontal * controls.vertical *
+                       glm::radians(TURN_SPEED);
+            } else {
                 if (controls.boost) {
-                    roll -= 3 * glm::radians(controls.horizontal);
+                    roll -=
+                        controls.horizontal * glm::radians(AIR_ROTATION_SPEED);
                 } else {
-                    yaw -= 3 * glm::radians(controls.horizontal);
+                    yaw -=
+                        controls.horizontal * glm::radians(AIR_ROTATION_SPEED);
                 }
-                pitch -= 3 * glm::radians(controls.vertical);
+                pitch -= controls.vertical * glm::radians(AIR_ROTATION_SPEED);
             }
         }
 
@@ -332,31 +339,29 @@ class Car {
             }
 
             // This is already horizontal, since we're on the floor
-            if (glm::length(speed) > max_speed) {
-                speed = glm::normalize(speed) * max_speed;
-            }
+            speed = max_length(speed, max_speed);
         }
 
         auto front = this->front();
 
-        if (controls.jump) {
-            if (on_floor && !space_last_pressed) {
-                speed += this->orientation * vec3(0, 1, 0) * 0.25f;
+        if (controls.jump && !space_last_pressed) {
+            if (on_floor) {
+                speed += this->orientation * vec3(0, 1, 0) * JUMP_FORCE;
                 on_floor = false;
             } else {
                 auto right = glm::cross(front, { 0, 1, 0 });
 
-                if (jump_state == 1 && !space_last_pressed) {
+                if (jump_state == 1) {
                     rotation_speed =
                         vec2(-controls.horizontal, -controls.vertical);
                     if (rotation_speed != vec2(0)) {
                         jump_state = -FLIP_TIME;
                         rotation_speed = glm::normalize(rotation_speed);
-                        speed = front * (controls.vertical * 0.3f) +
-                                right * (controls.horizontal * 0.3f);
+                        speed = FLIP_SPEED * (front * controls.vertical +
+                                                 right * controls.horizontal);
                     } else {
                         auto up = orientation * vec3(0, 1, 0);
-                        speed = up * 0.25f;
+                        speed = up * JUMP_FORCE;
                     }
                 }
             }
@@ -373,7 +378,7 @@ class Car {
                 rotation_speed = glm::vec2(0);
         } else {
             if (!on_floor)
-                speed -= surface_up * 0.01f;
+                speed -= surface_up * GRAVITY;
         }
 
         orientation = offsetOrientation(orientation, vec3(0, 1, 0), yaw);
@@ -382,8 +387,34 @@ class Car {
 
         position += speed;
 
+        CollisionEntity target = {
+            position,
+            speed,
+            orientation,
+            scale.x * CAR_SIZE,
+        };
+
+        auto cumulative_position = vec3(0);
+        auto cumulative_speed = vec3(0);
+
+        for (auto& obstacle : obstacles) {
+            auto collision = obstacle.collider->collide(target);
+
+            obstacle.collision = collision.has_value();
+
+            if (collision) {
+                cumulative_position += collision->position - target.position;
+                cumulative_speed += collision->speed - target.speed;
+                // orientation =
+                //     glm::rotation(vec3(0, 0, -1), collision->rotation);
+            }
+        }
+
+        position += cumulative_position;
+        speed += cumulative_speed;
+
         auto road = track.find_vertex(this->position, track_cursor);
-        surface_up = road.up;
+        surface_up = road.up_original;
 
         on_floor = on_floor || road.distance < 1e-3f;
         track_t = road.t;
@@ -406,11 +437,6 @@ class Car {
 auto camera = Camera();
 auto car = Car();
 
-struct Obstacle {
-    std::shared_ptr<Collider> collider;
-    bool collision = false;
-};
-
 class GameState {
   public:
     u32 count = 0;
@@ -432,6 +458,7 @@ class GameState {
     Mesh wheel_mesh;
     Mesh cube_mesh;
     Mesh sphere_mesh;
+    Mesh cross_block_mesh;
 
     Track track;
     std::vector<float> track_data;
@@ -512,7 +539,7 @@ int main() {
         path_utils::assetPath("assets/segments").string()
     );
     auto track = Track(profile);
-    track.append(gen.next());
+    track.append(gen.segments[1]);
     track.append(gen.next());
 
 #if defined(__linux__)
@@ -563,12 +590,10 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-    std::string vertexShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/vertex.glsl")
-    );
-    auto vertexShader = Shader::vertex(
-        vertexShaderString.c_str(), vertexShaderString.size()
-    );
+    std::string vertexShaderString =
+        path_utils::loadTextFile(path_utils::assetPath("assets/vertex.glsl"));
+    auto vertexShader =
+        Shader::vertex(vertexShaderString.c_str(), vertexShaderString.size());
 
     std::string vertexPbrShaderString = path_utils::loadTextFile(
         path_utils::assetPath("assets/vertex_pbr.glsl")
@@ -577,9 +602,8 @@ int main() {
         vertexPbrShaderString.c_str(), vertexPbrShaderString.size()
     );
 
-    std::string fragmentShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment.glsl")
-    );
+    std::string fragmentShaderString =
+        path_utils::loadTextFile(path_utils::assetPath("assets/fragment.glsl"));
     auto fragmentShader = Shader::fragment(
         fragmentShaderString.c_str(), fragmentShaderString.size()
     );
@@ -643,6 +667,8 @@ int main() {
         Mesh::read(path_utils::assetPath("assets/cube.obj").string());
     state.sphere_mesh =
         Mesh::read(path_utils::assetPath("assets/sphere.obj").string());
+    state.cross_block_mesh =
+        Mesh::read(path_utils::assetPath("assets/cross_block_2.obj").string());
 
     state.rainbow_texture = Texture2D::from_fn(
         9,
@@ -655,9 +681,8 @@ int main() {
         },
         true
     );
-    state.car_texture = Texture2D::read(
-        path_utils::assetPath("assets/car.png").string()
-    );
+    state.car_texture =
+        Texture2D::read(path_utils::assetPath("assets/car.png").string());
     state.track_texture = Texture2D::read(
         path_utils::assetPath("assets/rainbow_road.png").string(), false
     );
@@ -751,25 +776,28 @@ int main() {
             auto angle = (f32) i / (f32) amount * glm::pi<f32>() * 2;
             auto position =
                 vec3(glm::sin(angle), 0, glm::cos(angle)) * radius + center;
-            state.obstacles.push_back(
-                { std::make_shared<Sphere>(
-                    Sphere(position, (i == 0) ? 0.5f : 0.5f, 1.5f)
-                ) }
-            );
+            // state.obstacles.push_back(
+            //     { std::make_shared<Sphere>(
+            //         Sphere(position, (i == 0) ? 0.5f : 0.5f, 1.5f)
+            //     ) }
+            // );
         }
 
         state.obstacles.push_back(
-            { std::make_shared<Box>(
-                Box(vec3(0, 0, -40), vec3(2, 5, 2), quat(), 0.25f)
-            ) }
+            { std::make_shared<Box2>(Box2(
+                vec3(0, 0, -40),
+                vec3(2, 2, 2),
+                quat(vec3(0, glm::radians(45.0f), 0)),
+                0.25f
+            )) }
         );
     }
 
-    constexpr float FRAME_TIME = 1.f / MAX_FPS;
+    const f32 FRAME_TIME = 1.0f / MAX_FPS;
 
     float last_time = glfwGetTime();
     float last_update_time = glfwGetTime();
-    float accumulated_time = 0.f;
+    float accumulated_time = 0.0f;
 
     while (!glfwWindowShouldClose(window)) {
         float current_time = glfwGetTime();
@@ -782,7 +810,7 @@ int main() {
         if (accumulated_time >= FRAME_TIME) {
             float update_dt = current_time - last_update_time;
             last_update_time = current_time;
-            accumulated_time = 0.f;
+            accumulated_time = 0.0f;
             state.fps = 1.0f / update_dt;
 
             state.count += 1;
@@ -893,7 +921,7 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
             .bg(0x3F000000),
         Container(
             List::v(
-                Text("CURVE:").color(0xFFCFCFCF),
+                Text("CURVEì:").color(0xFFCFCFCF),
                 List::h(
                     List::v(Text("T\nS").color(0xFFFF3F3F)),
                     Text(
@@ -1022,7 +1050,11 @@ void render(GameState* state) {
     transform = {
         vec3(1, 1, 0),
         vec3(0.25),
-        vec3(0, 0, ((float) state->count) / 512.0f * 2.0f * static_cast<float>(pi)),
+        vec3(
+            0,
+            0,
+            ((float) state->count) / 512.0f * 2.0f * static_cast<float>(pi)
+        ),
     };
 
     state->shaderProgramYellow.use();
@@ -1116,6 +1148,20 @@ void render(GameState* state) {
             state->pbrShaderProgram.uniform(
                 "MVP", projection * view * transform.matrix()
             );
+            state->cross_block_mesh.draw(state->pbrVBO);
+        }
+
+        if (auto collider =
+                std::dynamic_pointer_cast<Box2>(obstacle.collider)) {
+            Transform transform = {
+                collider->position,
+                collider->size / 2.0f,
+                collider->orientation,
+            };
+
+            state->pbrShaderProgram.uniform(
+                "MVP", projection * view * transform.matrix()
+            );
             state->cube_mesh.draw(state->pbrVBO);
         }
     }
@@ -1183,7 +1229,10 @@ void update(GLFWwindow* window, GameState& state) {
     unsigned int previousSegment = car.track_cursor.segment;
 
     car.move(
-        controls, state.track, difficultySpeedMultiplier(state.difficulty)
+        controls,
+        state.track,
+        state.obstacles,
+        difficultySpeedMultiplier(state.difficulty)
     );
 
     if (car.track_cursor.segment != previousSegment &&
@@ -1195,33 +1244,10 @@ void update(GLFWwindow* window, GameState& state) {
         state.track_indices = std::get<1>(result);
     }
 
-    CollisionEntity target = {
-        car.position,
-        car.speed,
-        car.orientation,
-        car.scale.x * CAR_SIZE,
-    };
-
-    auto cumulative_position = vec3(0);
-    auto cumulative_speed = vec3(0);
-
-    for (auto& obstacle : state.obstacles) {
-        auto collision = obstacle.collider->collide(target);
-
-        obstacle.collision = collision.has_value();
-
-        if (collision) {
-            cumulative_position += collision->position;
-            cumulative_speed += collision->speed;
-        }
-    }
-
-    car.position += cumulative_position;
-    car.speed += cumulative_speed;
-
     if (glfwGetKey(window, GLFW_KEY_R)) {
         car.orientation = quat();
         car.position = vec3(0, 0, -20);
+        car.speed = vec3(0);
     }
 
     updateCamera(controls.camera_vertical, true);
