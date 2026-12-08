@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../stb/stb_image.h"
+#include <stb_image.h>
 #include "types.h"
 #include <GL/glew.h>
 #include <cstdio>
@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <array>
 
 #define DELETE_FUNCS(name, function, friendly)                                 \
   private:                                                                     \

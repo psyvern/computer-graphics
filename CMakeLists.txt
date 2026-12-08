@@ -8,7 +8,15 @@ find_package(GLEW REQUIRED)
 find_package(glfw3 REQUIRED)
 find_package(glm REQUIRED)
 find_package(assimp REQUIRED)
-include_directories(${CMAKE_SOURCE_DIR}/../stb)
+find_package(Stb QUIET)
+
+if (Stb_FOUND)
+	set(STB_INCLUDE_DIR "${Stb_INCLUDE_DIR}")
+elseif (EXISTS "${CMAKE_SOURCE_DIR}/stb/stb_image.h")
+	set(STB_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/stb")
+else()
+	message(FATAL_ERROR "stb_image.h not found.")
+endif()
 
 if (CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
 	message(FATAL_ERROR "Please select another Build Directory")
@@ -20,6 +28,7 @@ add_executable(main
 	src/controls.cpp
 	src/main.cpp
 )
+target_include_directories(main PRIVATE "${STB_INCLUDE_DIR}")
 
 add_custom_target(copy_assets ALL
 	COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -30,9 +39,10 @@ add_custom_target(copy_assets ALL
 add_dependencies(main copy_assets)
 
 target_link_libraries(main
-	OpenGL::GL
-	GLEW
-	glfw
-	glm::glm
-	assimp
+	PRIVATE
+		OpenGL::GL
+		GLEW::GLEW
+		glfw
+		glm::glm
+		assimp::assimp
 )

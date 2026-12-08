@@ -1,0 +1,9 @@
+{
+  "name": "computer-graphics",
+  "dependencies": [
+    "assimp",
+    "glew",
+    "glfw3",
+    "glm"
+  ]
+}

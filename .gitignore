@@ -18,3 +18,7 @@ assimp
 stb
 .envrc
 .vscode
+
+.vs
+out/
+CMakeSettings.json
