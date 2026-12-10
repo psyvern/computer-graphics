@@ -389,6 +389,19 @@ template <typename T> void Bounded<T>::render(GuiContext context) {
 }
 
 template <typename T>
+Scale<T>::Scale(vec2 scale, T content)
+    : scale(scale), content(std::move(content)) {}
+
+template <typename T> vec2 Scale<T>::measure(vec2 parent) {
+    return content.measure(parent / 2.0f) * 2.0f;
+}
+
+template <typename T> void Scale<T>::render(GuiContext context) {
+    auto content_size = content.measure(context.size / 2.0f) * 2.0f;
+    context.child(content, content_size, vec2(0), glm::scale(mat3(1), scale));
+}
+
+template <typename T>
 Container<T>::Container(T content) : content(std::move(content)) {}
 
 template <typename T> vec2 Container<T>::measure(vec2 parent) {
@@ -419,6 +432,10 @@ vec2 Empty::measure(vec2 parent) { return this->size; }
 
 template <typename T> Bounded<T> Element::bounded(this T self, vec2 size) {
     return Bounded(size, std::move(self));
+}
+
+template <typename T> Scale<T> Element::scale(this T self, vec2 scale) {
+    return Scale(scale, std::move(self));
 }
 
 template <typename T> Widget Element::widget(this T element) {
