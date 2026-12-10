@@ -928,7 +928,7 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                 .child(
                     List::v()
                         .space()
-                        .child(Text("OPEN_GL_RACER").scale(vec2(2)))
+                        .child(Text("OPEN GL RACER").scale(vec2(2)))
                         .space()
                         .child(Button(
                             Text("PLAY").bounded({ 72, 18 }),
