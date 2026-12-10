@@ -103,7 +103,7 @@ void Text::render(GuiContext context) {
             continue;
         }
 
-        if ('!' <= c && c <= '~')
+        if ('!' <= c && c <= '`')
             c = c - '!' + 1;
         else {
             c = 0;
