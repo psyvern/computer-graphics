@@ -6,9 +6,9 @@
 #include "objects.cpp"
 #include "types.h"
 #include <GLFW/glfw3.h>
+#include <array>
 #include <glm/glm.hpp>
 #include <memory>
-#include <array>
 
 using glm::vec2, glm::mat3;
 
@@ -77,6 +77,7 @@ class GuiContext {
 
 class Element;
 template <typename T> class Bounded;
+template <typename T> class Scale;
 
 class Widget;
 
@@ -90,6 +91,9 @@ class Element {
     // Forces the element to have the specified size (the element is centered if
     // too small)
     template <typename T> Bounded<T> bounded(this T self, vec2 size);
+
+    // Scales the element
+    template <typename T> Scale<T> scale(this T self, vec2 scale);
 
     template <typename T> Widget widget(this T self);
 };
@@ -213,6 +217,19 @@ template <typename T> class Bounded : public Element {
 
   public:
     Bounded(vec2 size, T content);
+
+    vec2 measure(vec2 parent) override;
+    void render(GuiContext context) override;
+};
+
+// Scales its content
+template <typename T> class Scale : public Element {
+  private:
+    vec2 scale;
+    T content;
+
+  public:
+    Scale(vec2 scale, T content);
 
     vec2 measure(vec2 parent) override;
     void render(GuiContext context) override;
