@@ -390,9 +390,13 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	glm::vec3 pos = one_minus_lambda * current.position + lambda * next.position;
 	glm::vec3 fwd = one_minus_lambda * current.forward + lambda * next.forward;
 	fwd = (glm::dot(fwd, fwd) > 1e-12f) ? glm::normalize(fwd) : current.forward;
+	glm::vec3 worldForward = glm::normalize(glm::vec3(
+		(*currentSegment).toWorld * glm::vec4(fwd, 0.0f)
+	));
 	glm::vec3 up = one_minus_lambda * current.tiltedUp + lambda * next.tiltedUp;
 	up = glm::normalize(up - fwd * glm::dot(up, fwd)); // Ortonormalizzazione
 	glm::vec3 right = glm::cross(fwd, up);
+	float tilt = glm::mix(current.tilt, next.tilt, lambda);
 
 	glm::vec3 diff = localPosition - pos;
 	glm::vec2 localPositionProfile(glm::dot(diff, right), glm::dot(diff, up));
@@ -404,7 +408,9 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 		profileContact.positionAlongProfile,
 		profileContact.signedDistance,
 		(*currentSegment).toWorld * glm::vec4(pos + right * profileContact.position.x + up * profileContact.position.y, 1.0f),
-		(*currentSegment).toWorld * glm::vec4(glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y), 0.0f)
+		(*currentSegment).toWorld * glm::vec4(glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y), 0.0f),
+		worldForward,
+		tilt,
 	};
 }
 
@@ -415,7 +421,9 @@ FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& curs
 		contact.positionAlongProfile, 
 		contact.signedDistance, 
 		contact.position, 
-		contact.normal
+		contact.normal,
+		contact.forward,
+		contact.tilt
 	};
 }
 

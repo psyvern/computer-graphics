@@ -6,9 +6,9 @@ constexpr f32 MAX_FPS = 60;
 
 const f32 CAR_SIZE = 2.5;
 
-const f32 MAX_SPEED = 1;
-const f32 MAX_BOOST_SPEED = 4;
-const f32 TURN_SPEED_MULTIPLIER = 0.5;
+const f32 MAX_SPEED = 0.3;
+const f32 MAX_BOOST_SPEED = 0.6;
+const f32 TURN_SPEED_MULTIPLIER = 1.0;
 
 const f32 ACCELERATION = 0.05;
 const f32 BOOST_ACCELERATION = 0.2;

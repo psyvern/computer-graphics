@@ -18,6 +18,8 @@
 #include "track.cpp"
 #include "types.h"
 #include "path_utils.hpp"
+#include "car.hpp"
+#include "camera.hpp"
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -121,51 +123,6 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 u32 window_width = 800;
 u32 window_height = 600;
 
-class Camera {
-  public:
-    float speed = 0.05f;
-    vec3 up = vec3(0.0f, 1.0f, 0.0f);
-
-    f32 pitch = 0.0f;
-    float yaw = 0.0f;
-
-    vec3 position = vec3(0);
-    vec3 target = vec3(0);
-    vec3 front = vec3(1);
-
-    mat4 viewMatrix() { return glm::lookAt(position, position + front, up); }
-
-    void move(
-        bool forward,
-        bool backward,
-        bool left,
-        bool right,
-        bool up,
-        bool down
-    ) {
-        auto displacement = glm::vec3(0);
-        if (right)
-            displacement += glm::normalize(glm::cross(front, this->up));
-        if (left)
-            displacement -= glm::normalize(glm::cross(front, this->up));
-        if (forward)
-            displacement += glm::normalize(front * glm::vec3(1, 0, 1));
-        if (backward)
-            displacement -= glm::normalize(front * glm::vec3(1, 0, 1));
-
-        if (displacement != glm::vec3(0)) {
-            displacement = glm::normalize(displacement);
-        }
-
-        if (up)
-            displacement.y += 1;
-        if (down)
-            displacement.y -= 1;
-
-        position += displacement * speed;
-    }
-};
-
 class Transform {
   public:
     vec3 position;
@@ -180,25 +137,6 @@ class Transform {
         return t * r * s;
     }
 };
-
-glm::quat offsetOrientation(
-    glm::quat orientation,
-    glm::vec3 axis,
-    float angle,
-    bool relative = true
-) {
-    axis = glm::normalize(axis) * sin(angle / 2);
-
-    auto offset = glm::quat(cos(angle / 2), axis);
-
-    if (relative) {
-        orientation = orientation * offset;
-    } else {
-        orientation = offset * orientation;
-    }
-
-    return glm::normalize(orientation);
-}
 
 enum class Difficulty {
     Easy,
@@ -242,167 +180,6 @@ Difficulty nextDifficulty(Difficulty d) {
     return Difficulty::Hard;
 }
 
-class Car {
-  public:
-    vec3 position = vec3(0, 0, -7.5);
-    vec3 scale = vec3(0.1);
-
-    quat orientation = quat();
-
-    vec3 speed = vec3(0);
-    vec2 rotation_speed = vec2(0);
-
-    bool space_last_pressed = false;
-    i32 jump_state = 1;
-    float wheel_direction = 0;
-
-    bool on_floor = true;
-    float track_t;
-    float track_s;
-    TrackCursor track_cursor;
-    vec3 surface_up = vec3(0, 1, 0);
-
-    vec3 front() {
-        auto front = orientation * vec3(0, 0, -1);
-        front.y = 0;
-        return glm::normalize(front);
-    }
-
-    float yaw() {
-        auto front = this->front();
-        auto forward = vec3(0, 0, -1);
-        auto up = vec3(0, 1, 0);
-
-        return atan2(
-            glm::dot(glm::cross(forward, front), up), glm::dot(forward, front)
-        );
-    }
-
-    void move(
-        Controls controls,
-        const Track& track,
-        float speed_multiplier = 1.5f
-    ) {
-        auto is_turning = controls.horizontal != 0.0f;
-
-        // speed_multiplier defined by difficulty
-        auto max_speed = (controls.boost ? MAX_BOOST_SPEED : MAX_SPEED) *
-                         (is_turning ? TURN_SPEED_MULTIPLIER : 1) *
-                         speed_multiplier;
-
-        if (on_floor) {
-            wheel_direction = controls.horizontal;
-        } else {
-            wheel_direction = 0;
-        }
-
-        float yaw = 0;
-        float pitch = 0;
-        float roll = 0;
-
-        if (rotation_speed == vec2(0)) {
-            if (on_floor)
-                yaw -= glm::radians(
-                    controls.horizontal * 3.0f * controls.vertical
-                );
-            else {
-                if (controls.boost) {
-                    roll -= 3 * glm::radians(controls.horizontal);
-                } else {
-                    yaw -= 3 * glm::radians(controls.horizontal);
-                }
-                pitch -= 3 * glm::radians(controls.vertical);
-            }
-        }
-
-        if (on_floor) {
-            auto front = this->orientation * vec3(0, 0, -1);
-            auto acceleration =
-                (controls.boost ? BOOST_ACCELERATION : ACCELERATION) *
-                (is_turning ? TURN_SPEED_MULTIPLIER : 1);
-            speed += controls.vertical * acceleration * front;
-
-            auto speed_magnitude = glm::length(speed);
-            if (speed_magnitude > 0.0f) {
-                if (speed_magnitude < DRAG) {
-                    speed = vec3(0);
-                } else {
-                    speed -= DRAG * glm::normalize(speed);
-                }
-            }
-
-            // This is already horizontal, since we're on the floor
-            if (glm::length(speed) > max_speed) {
-                speed = glm::normalize(speed) * max_speed;
-            }
-        }
-
-        auto front = this->front();
-
-        if (controls.jump) {
-            if (on_floor && !space_last_pressed) {
-                speed += this->orientation * vec3(0, 1, 0) * 0.25f;
-                on_floor = false;
-            } else {
-                auto right = glm::cross(front, { 0, 1, 0 });
-
-                if (jump_state == 1 && !space_last_pressed) {
-                    rotation_speed =
-                        vec2(-controls.horizontal, -controls.vertical);
-                    if (rotation_speed != vec2(0)) {
-                        jump_state = -FLIP_TIME;
-                        rotation_speed = glm::normalize(rotation_speed);
-                        speed = front * (controls.vertical * 0.3f) +
-                                right * (controls.horizontal * 0.3f);
-                    } else {
-                        auto up = orientation * vec3(0, 1, 0);
-                        speed = up * 0.25f;
-                    }
-                }
-            }
-        }
-
-        space_last_pressed = controls.jump;
-
-        if (jump_state < 0) {
-            roll += 2.0f * pi / FLIP_TIME * rotation_speed.x;
-            pitch += 2.0f * pi / FLIP_TIME * rotation_speed.y;
-            jump_state += 1;
-
-            if (jump_state == 0)
-                rotation_speed = glm::vec2(0);
-        } else {
-            if (!on_floor)
-                speed -= surface_up * 0.01f;
-        }
-
-        orientation = offsetOrientation(orientation, vec3(0, 1, 0), yaw);
-        orientation = offsetOrientation(orientation, vec3(1, 0, 0), pitch);
-        orientation = offsetOrientation(orientation, vec3(0, 0, 1), roll);
-
-        position += speed;
-
-        auto road = track.find_vertex(this->position, track_cursor);
-        surface_up = road.up;
-
-        on_floor = on_floor || road.distance < 1e-3f;
-        track_t = road.t;
-        track_s = road.s;
-
-        if (on_floor) {
-            auto forward = this->orientation * vec3(0, 0, -1);
-            auto left = glm::cross(road.up, forward);
-            forward = glm::cross(left, road.up);
-
-            this->position = road.position;
-            this->orientation = glm::quatLookAt(forward, road.up);
-            // this->speed = vec3(0);
-            rotation_speed = vec2(0);
-            jump_state = 1;
-        }
-    }
-};
-
 auto camera = Camera();
 auto car = Car();
 
@@ -434,6 +211,7 @@ class GameState {
     Mesh sphere_mesh;
 
     Track track;
+    FindVertexResult road{};
     std::vector<float> track_data;
     std::vector<u32> track_indices;
 
@@ -453,40 +231,6 @@ class GameState {
     TrackGenerator gen;
     Difficulty difficulty = Difficulty::Medium;
 };
-
-void updateCamera(float camera_vertical, bool align_with_car) {
-    if (align_with_car && car.on_floor) {
-        auto yaw = car.yaw();
-        auto diff = yaw - camera.yaw;
-        while (diff > pi)
-            diff -= 2.0f * pi;
-        while (diff < -pi)
-            diff += 2.0f * pi;
-        camera.yaw += diff * 0.125f;
-    }
-
-    while (camera.yaw > pi)
-        camera.yaw -= 2.0f * pi;
-    while (camera.yaw < -pi)
-        camera.yaw += 2.0f * pi;
-
-    vec3 front = {
-        sin(camera.yaw),
-        0,
-        cos(camera.yaw),
-    };
-
-    auto offset = camera_vertical == 0 ? glm::normalize(vec3(0, 0.5, 0) + front)
-                  : camera_vertical > 0 ? vec3(0, 1, 0)
-                                        : front;
-
-    camera.position = car.position + vec3(0, 0.25, 0) + offset;
-
-    offset = camera_vertical > 0 ? vec3(0, 0.5, 0) - front * 0.1f
-                                 : vec3(0, 0.25, 0) - front * 0.5f;
-
-    camera.target = car.position + offset;
-}
 
 void render(GameState* state);
 void update(GLFWwindow* window, GameState& state);
@@ -670,15 +414,15 @@ int main() {
     state.track = track;
     state.gen = gen;
 
-    auto result = state.track.mesh(car.track_cursor);
+    auto result = state.track.mesh(car.getCursor());
     state.track_data = std::get<0>(result);
     state.track_indices = std::get<1>(result);
 
     const auto& first = state.track.getFirstNode();
-    car.position = first.position;
-    car.orientation = glm::quatLookAt(first.forward, first.tiltedUp);
-    camera.yaw = car.yaw();
-    updateCamera(0.0f, false);
+    car.setPosition(first.position);
+    car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
+    state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
+    camera.update(car, state.road);
 
     state.VAOs[0] = VAO::gen();
     state.VAOs[0].enableAttributeArray(0);
@@ -830,9 +574,9 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                     Text(
                         std::format(
                             "{:+09.3f}\n{:+09.3f}\n{:+09.3f}",
-                            car.position.x,
-                            car.position.y,
-                            car.position.z
+                            car.getPosition().x,
+                            car.getPosition().y,
+                            car.getPosition().z
                         )
                     )
                 )
@@ -853,10 +597,10 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                     Text(
                         std::format(
                             "{:+06.3f}\n{:+06.3f}\n{:+06.3f}\n{:+06.3f}",
-                            car.speed.x,
-                            car.speed.y,
-                            car.speed.z,
-                            glm::length(car.speed)
+                            car.getSpeed().x,
+                            car.getSpeed().y,
+                            car.getSpeed().z,
+                            glm::length(car.getSpeed())
                         )
                     )
                 )
@@ -878,11 +622,11 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                     Text(
                         std::format(
                             "{:+06.3f}\n{:+06.3f}\n{:+06.3f}\n{:+06.3f}\n{:+}",
-                            car.orientation.x,
-                            car.orientation.y,
-                            car.orientation.z,
-                            car.orientation.w,
-                            car.jump_state
+                            car.getOrientation().x,
+                            car.getOrientation().y,
+                            car.getOrientation().z,
+                            car.getOrientation().w,
+                            car.getJumpState()
                         )
                     )
                 )
@@ -897,7 +641,7 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                 List::h(
                     List::v(Text("T\nS").color(0xFFFF3F3F)),
                     Text(
-                        std::format("{:.3f}\n{:.3f}", car.track_t, car.track_s)
+                        std::format("{:.3f}\n{:.3f}", state.road.t, state.road.s)
                     )
                 )
                     .spacing(4)
@@ -1005,7 +749,8 @@ void render(GameState* state) {
         glm::radians(70.0f), (float) window_width / window_height, 0.1f, 100.0f
     );
 
-    auto view = glm::lookAt(camera.position, camera.target, camera.up);
+    // auto view = glm::lookAt(camera.position, camera.target, camera.up);
+    auto view = camera.viewMatrix();
 
     Transform transform = {
         glm::vec3(0, 1, -1),
@@ -1050,9 +795,9 @@ void render(GameState* state) {
     state->rainbow_texture.bind();
 
     transform = {
-        car.position,
-        car.scale,
-        car.orientation,
+        car.getPosition(),
+        car.getScale(),
+        car.getOrientation(),
     };
 
     state->car_texture.bind();
@@ -1078,7 +823,7 @@ void render(GameState* state) {
         auto wheel = Transform{
             .position = vec3((0.9 + is_front * 0.1) * pos.x, 0, 1.2 * pos.y),
             .rotation = vec3(
-                0, -glm::radians(car.wheel_direction * is_front * 30.0f), 0
+                0, -glm::radians(car.getWheelDirection() * is_front * 30.0f), 0
             ),
         };
 
@@ -1180,26 +925,26 @@ void update(GLFWwindow* window, GameState& state) {
     if (skip_frame)
         return;
 
-    unsigned int previousSegment = car.track_cursor.segment;
+    unsigned int previousSegment = car.getCursor().segment;
 
     car.move(
         controls, state.track, difficultySpeedMultiplier(state.difficulty)
     );
 
-    if (car.track_cursor.segment != previousSegment &&
+    if (car.getCursor().segment != previousSegment &&
         state.track.updateTrack(
-            previousSegment, car.track_cursor.segment, state.gen.next()
+            previousSegment, car.getCursor().segment, state.gen.next()
         )) {
-        auto result = state.track.mesh(car.track_cursor);
+        auto result = state.track.mesh(car.getCursor());
         state.track_data = std::get<0>(result);
         state.track_indices = std::get<1>(result);
     }
 
     CollisionEntity target = {
-        car.position,
-        car.speed,
-        car.orientation,
-        car.scale.x * CAR_SIZE,
+        car.getPosition(),
+        car.getSpeed(),
+        car.getOrientation(),
+        car.getScale().x * CAR_SIZE,
     };
 
     auto cumulative_position = vec3(0);
@@ -1216,21 +961,22 @@ void update(GLFWwindow* window, GameState& state) {
         }
     }
 
-    car.position += cumulative_position;
-    car.speed += cumulative_speed;
+    car.setPosition(car.getPosition() + cumulative_position);
+    car.setSpeed(car.getSpeed() + cumulative_speed);
 
     if (glfwGetKey(window, GLFW_KEY_R)) {
-        car.orientation = quat();
-        car.position = vec3(0, 0, -20);
+        car.setOrientation(glm::quat());
+        car.setPosition(glm::vec3(0, 0, -20));
     }
 
-    updateCamera(controls.camera_vertical, true);
+    state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
+    camera.update(car, state.road);
 
     for (auto& particle : state.particles) {
         particle.lifetime -= 1;
     }
     std::erase_if(state.particles, [](auto x) { return x.lifetime == 0; });
-    state.particles.push_back({ car.position, vec3(0.1), 20 });
+    state.particles.push_back({ car.getPosition(), vec3(0.1), 20 });
 }
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
