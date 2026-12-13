@@ -22,6 +22,9 @@ if (CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
 	message(FATAL_ERROR "Please select another Build Directory")
 endif()
 
+set(REFLECTCPP_YAML ON)
+add_subdirectory(reflect-cpp)
+
 add_executable(main
 	src/collision.cpp
 	src/color.cpp
@@ -47,4 +50,5 @@ target_link_libraries(main
 		glfw
 		glm::glm
 		assimp::assimp
+		reflectcpp::reflectcpp
 )

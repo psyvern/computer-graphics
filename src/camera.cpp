@@ -1,8 +1,9 @@
 #include "camera.hpp"
-
 #include "constants.hpp"
 
 #include <glm/gtc/quaternion.hpp>
+#include <rfl.hpp>
+#include <rfl/yaml.hpp>
 
 void Camera::setRotation(glm::vec3 rot) {
     const float PI = glm::pi<float>();
@@ -54,4 +55,12 @@ void Camera::update(const Car& car, const FindVertexResult& road) {
         }
     }
     up = glm::normalize(up);
+}
+
+void Camera::loadParams(const std::string& path) {
+    std::ifstream file(path);
+    if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
+
+    auto result = rfl::yaml::read<CameraParams>(file);
+    params = *result;
 }

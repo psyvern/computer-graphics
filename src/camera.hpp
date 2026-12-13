@@ -6,13 +6,13 @@
 #include "car.hpp"
 
 struct CameraParams {
-    float distance = 2.5f;                  /* The distance of the Camera behind the Car when stopped */
-    float extraDistanceAtMaxSpeed = 0.35f;  /* Extra distance added when Car is moving at full speed  */
-    float height = 2.0f;                    /* Camera's height above the Car */
-    float lookAhead = 0.3f;                 /* How far in front of the Car the Camera looks */
-    float heightAboveTarget = 1.0f;         /* Height offset applied to Camera's lookAt target */
-    float speedSmoothing = 0.01f;           /* How quickly the Camera reacts to changes in speed */
-    float chaseSpeed = 0.5f;                /* How quickly the Camera follows the Car */
+    float distance;                 /* The distance of the Camera behind the Car when stopped */
+    float extraDistanceAtMaxSpeed;  /* Extra distance added when Car is moving at full speed  */
+    float height;                   /* Camera's height above the Car */
+    float lookAhead;                /* How far in front of the Car the Camera looks */
+    float heightAboveTarget;        /* Height offset applied to Camera's lookAt target */
+    float speedSmoothing;           /* How quickly the Camera reacts to changes in speed */
+    float chaseSpeed;               /* How quickly the Camera follows the Car */
 };
 
 class Camera {
@@ -33,4 +33,5 @@ public:
     void update(const Car& car, const FindVertexResult& road);
     void setRotation(glm::vec3 rot);
 
+    void loadParams(const std::string& path);
 };

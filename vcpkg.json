@@ -4,6 +4,8 @@
     "assimp",
     "glew",
     "glfw3",
-    "glm"
+    "glm",
+    "yaml-cpp",
+    "reflectcpp"
   ]
 }

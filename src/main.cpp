@@ -422,6 +422,8 @@ int main() {
     car.setPosition(first.position);
     car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
     state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
+
+    camera.loadParams(path_utils::assetPath("assets/config.yaml"));
     camera.update(car, state.road);
 
     state.VAOs[0] = VAO::gen();
