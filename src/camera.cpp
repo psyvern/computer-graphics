@@ -1,9 +1,17 @@
 #include "camera.hpp"
 #include "constants.hpp"
 
+#include <fstream>
+#include <stdexcept>
+
 #include <glm/gtc/quaternion.hpp>
 #include <rfl.hpp>
 #include <rfl/yaml.hpp>
+
+struct CameraConfig {
+    rfl::Rename<"CameraParams", CameraParams> cameraParams;
+};
+
 
 void Camera::setRotation(glm::vec3 rot) {
     const float PI = glm::pi<float>();
@@ -61,6 +69,12 @@ void Camera::loadParams(const std::string& path) {
     std::ifstream file(path);
     if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
 
-    auto result = rfl::yaml::read<CameraParams>(file);
-    params = *result;
+    auto result = rfl::yaml::read<CameraConfig>(file);
+    if (!result) {
+        throw std::runtime_error(
+            "Failed to parse camera parameters from " + path + ": " +
+            result.error().what()
+        );
+    }
+    params = result->cameraParams.get();
 }
