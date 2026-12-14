@@ -1,0 +1,8 @@
+CameraParams:
+  distance: 2.5
+  extraDistanceAtMaxSpeed: 0.35
+  height: 2.0
+  lookAhead: 3.0
+  heightAboveTarget: 1.0
+  speedSmoothing: 0.01
+  chaseSpeed: 0.8

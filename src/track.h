@@ -61,6 +61,8 @@ struct TrackContact {
 	float signedDistance;
 	glm::vec3 position;
 	glm::vec3 normal;
+	glm::vec3 forward;
+	float tilt;
 };
 
 struct FindVertexResult {
@@ -69,10 +71,12 @@ struct FindVertexResult {
 	float distance;
 	glm::vec3 position;
 	glm::vec3 up;
+	glm::vec3 forward;
+	float tilt;
 };
 
 struct TrackCursor {
-	unsigned int segment;	/* The ID of the PlacedSegment */
+	unsigned int segment = 0;	/* The ID of the PlacedSegment */
 	unsigned int node = 0;	/* The ID of the TrackNode within the segment */
 };
 
