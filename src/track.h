@@ -203,6 +203,7 @@ public:
 		return first.nodeToWorld(first.segment->getNodes().front()); 
 	}
 
+	const PlacedSegment& getLastPlacedSegment() const { return placedSegments.back(); }
 	const TrackProfile& getProfile() const { return profile; }
 
 	TrackContact locate(const glm::vec3& worldPosition, TrackCursor& cursor) const;

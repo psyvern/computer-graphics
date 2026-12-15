@@ -138,6 +138,8 @@ class Transform {
     }
 };
 
+#include "obstacles.h"
+
 enum class Difficulty {
     Easy,
     Medium,
@@ -183,11 +185,6 @@ Difficulty nextDifficulty(Difficulty d) {
 auto camera = Camera();
 auto car = Car();
 
-struct Obstacle {
-    std::shared_ptr<Collider> collider;
-    bool collision = false;
-};
-
 class GameState {
   public:
     u32 count = 0;
@@ -215,7 +212,8 @@ class GameState {
     std::vector<float> track_data;
     std::vector<u32> track_indices;
 
-    std::vector<Obstacle> obstacles;
+    std::vector<std::shared_ptr<Obstacle>> obstacles;
+    SegmentObstacleSpawner obstacleSpawner{ {}, 0.0f, 1.0f };
 
     VAO VAOs[2] = { VAO::empty(), VAO::empty() };
     VAO pbrVAO = VAO::empty();
@@ -255,9 +253,46 @@ int main() {
     TrackGenerator gen = TrackGenerator::fromDirectory(
         path_utils::assetPath("assets/segments").string()
     );
+
+    const float halfWidth = profile.getWidth() * 0.5f;
+    const float obstacleSpacing = 50.0f;
+
+    SegmentObstacleSpawner spawner(
+        {
+            ObstacleBlueprint{
+                .weight = 1.0f,
+                .heightOffset = 0.5f,
+                .create = [](const glm::vec3& pos, const glm::quat& /*rot*/) {
+                    return std::make_shared<BouncySphereObstacle>(
+                        pos, 0.5f, 1.5f, 1.25f
+                    );
+                },
+            },
+            ObstacleBlueprint{
+                .weight = 0.7f,
+                .heightOffset = 0.75f,
+                .create = [](const glm::vec3& pos, const glm::quat& rot) {
+                    return std::make_shared<BarrierBoxObstacle>(
+                        pos, glm::vec3(2.0f, 1.5f, 1.0f), rot, 0.25f, 0.7f
+                    );
+                },
+            },
+        },
+        obstacleSpacing,
+        halfWidth
+    );
+
+    std::vector<std::shared_ptr<Obstacle>> initialObstacles;
+
     auto track = Track(profile);
     track.append(gen.next());
+    spawner.spawnForSegment(
+        track.getLastPlacedSegment(), track.getProfile(), initialObstacles
+    );
     track.append(gen.next());
+    spawner.spawnForSegment(
+        track.getLastPlacedSegment(), track.getProfile(), initialObstacles
+    );
 
 #if defined(__linux__)
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
@@ -413,6 +448,8 @@ int main() {
 
     state.track = track;
     state.gen = gen;
+    state.obstacleSpawner = spawner;
+    state.obstacles = std::move(initialObstacles);
 
     auto result = state.track.mesh(car.getCursor());
     state.track_data = std::get<0>(result);
@@ -481,36 +518,6 @@ int main() {
             { GL_FLOAT, 2 },
     }
     );
-
-    // Create ring of bouncy spheres and a tall box
-    {
-        std::array positions = {
-            vec3(0, 0, -5),
-            vec3(0, 0, -10),
-            vec3(2.5, 0, -7.5),
-            vec3(-2.5, 0, -7.5),
-        };
-        auto center = vec3(0, 0, -20);
-        auto radius = 2.5f;
-        int amount = 24;
-
-        for (auto i = 0; i < amount; i++) {
-            auto angle = (f32) i / (f32) amount * glm::pi<f32>() * 2;
-            auto position =
-                vec3(glm::sin(angle), 0, glm::cos(angle)) * radius + center;
-            state.obstacles.push_back(
-                { std::make_shared<Sphere>(
-                    Sphere(position, (i == 0) ? 0.5f : 0.5f, 1.5f)
-                ) }
-            );
-        }
-
-        state.obstacles.push_back(
-            { std::make_shared<Box>(
-                Box(vec3(0, 0, -40), vec3(2, 5, 2), quat(), 0.25f)
-            ) }
-        );
-    }
 
     constexpr float FRAME_TIME = 1.f / MAX_FPS;
 
@@ -752,7 +759,6 @@ void render(GameState* state) {
         glm::radians(70.0f), (float) window_width / window_height, 0.1f, 100.0f
     );
 
-    // auto view = glm::lookAt(camera.position, camera.target, camera.up);
     auto view = camera.viewMatrix();
 
     Transform transform = {
@@ -836,36 +842,20 @@ void render(GameState* state) {
         state->wheel_mesh.draw(state->pbrVBO);
     }
 
-    for (auto& obstacle : state->obstacles) {
-        (obstacle.collision ? state->rainbow_texture
-                            : state->renderer.white_texture)
-            .bind();
+    const glm::mat4 vp = projection * view;
+    for (const auto& obstacle : state->obstacles) {
+        Texture2D& activeTexture = obstacle->hasCollided()
+            ? state->rainbow_texture
+            : state->renderer.white_texture;
 
-        if (auto collider =
-                std::dynamic_pointer_cast<Sphere>(obstacle.collider)) {
-            Transform transform = {
-                collider->position,
-                vec3(collider->radius),
-            };
-
-            state->pbrShaderProgram.uniform(
-                "MVP", projection * view * transform.matrix()
-            );
-            state->sphere_mesh.draw(state->pbrVBO);
-        }
-
-        if (auto collider = std::dynamic_pointer_cast<Box>(obstacle.collider)) {
-            Transform transform = {
-                collider->position,
-                collider->size / 2.0f,
-                collider->orientation,
-            };
-
-            state->pbrShaderProgram.uniform(
-                "MVP", projection * view * transform.matrix()
-            );
-            state->cube_mesh.draw(state->pbrVBO);
-        }
+        obstacle->draw(
+            state->pbrShaderProgram,
+            vp,
+            state->sphere_mesh,
+            state->cube_mesh,
+            state->pbrVBO,
+            activeTexture
+        );
     }
 
     state->track_texture.bind();
@@ -945,31 +935,31 @@ void update(GLFWwindow* window, GameState& state) {
         auto result = state.track.mesh(car.getCursor());
         state.track_data = std::get<0>(result);
         state.track_indices = std::get<1>(result);
+
+        state.obstacleSpawner.spawnForSegment(
+            state.track.getLastPlacedSegment(),
+            state.track.getProfile(),
+            state.obstacles
+        );
     }
 
-    CollisionEntity target = {
-        car.getPosition(),
-        car.getSpeed(),
-        car.getOrientation(),
-        car.getScale().x * CAR_SIZE,
-    };
-
-    auto cumulative_position = vec3(0);
-    auto cumulative_speed = vec3(0);
+    vec3 carPos = car.getPosition();
+    vec3 carSpeed = car.getSpeed();
 
     for (auto& obstacle : state.obstacles) {
-        auto collision = obstacle.collider->collide(target);
-
-        obstacle.collision = collision.has_value();
-
-        if (collision) {
-            cumulative_position += collision->position;
-            cumulative_speed += collision->speed;
-        }
+        bool hit = false;
+        CarCollisionContext ctx{
+            .position = carPos,
+            .speed = carSpeed,
+            .orientation = car.getOrientation(),
+            .radius = car.getScale().x * CAR_SIZE,
+            .collided = hit,
+        };
+        obstacle->checkAndHandleCollision(ctx);
     }
 
-    car.setPosition(car.getPosition() + cumulative_position);
-    car.setSpeed(car.getSpeed() + cumulative_speed);
+    car.setPosition(carPos);
+    car.setSpeed(carSpeed);
 
     state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
     camera.update(car, state.road);
