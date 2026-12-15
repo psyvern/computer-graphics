@@ -77,12 +77,18 @@ class Mesh {
         std::vector<float> data;
         std::vector<u32> indices;
         for (int i = 0; i < scene->mNumMeshes; i++) {
-            auto mesh = scene->mMeshes[i];
+            const aiMesh* mesh = scene->mMeshes[i];
+            const uint32_t baseVertex = static_cast<uint32_t>(data.size() / 11);
 
-            for (int j = 0; j < mesh->mNumVertices; j++) {
-                auto position = mesh->mVertices[j];
-                auto normal = mesh->mNormals[j];
-                auto texture = mesh->mTextureCoords[0][j];
+            for (unsigned int j = 0; j < mesh->mNumVertices; j++) {
+                const aiVector3D position = mesh->mVertices[j];
+                const aiVector3D normal =
+                    mesh->HasNormals() ? mesh->mNormals[j]
+                                       : aiVector3D(0.0f, 1.0f, 0.0f);
+                const aiVector3D texture =
+                    mesh->HasTextureCoords(0) ? mesh->mTextureCoords[0][j]
+                                              : aiVector3D(0.0f, 0.0f, 0.0f);
+
                 data.push_back(position.x);
                 data.push_back(position.y);
                 data.push_back(position.z);
@@ -96,24 +102,30 @@ class Mesh {
                 data.push_back(normal.z);
             }
 
-            for (int j = 0; j < mesh->mNumFaces; j++) {
-                auto face = mesh->mFaces[j];
-                indices.push_back(face.mIndices[0]);
-                indices.push_back(face.mIndices[1]);
-                indices.push_back(face.mIndices[2]);
+            for (unsigned int j = 0; j < mesh->mNumFaces; j++) {
+                const aiFace face = mesh->mFaces[j];
+                if (face.mNumIndices < 3) {
+                    continue;
+                }
+                indices.push_back(baseVertex + face.mIndices[0]);
+                indices.push_back(baseVertex + face.mIndices[1]);
+                indices.push_back(baseVertex + face.mIndices[2]);
             }
         }
 
         return Mesh{
-            data,
-            indices,
+            std::move(data),
+            std::move(indices),
         };
     }
 
     void draw(VBO& vbo) {
         vbo.data(data, GL_STATIC_DRAW);
         glDrawElements(
-            GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, indices.data()
+            GL_TRIANGLES,
+            static_cast<GLsizei>(indices.size()),
+            GL_UNSIGNED_INT,
+            indices.data()
         );
     }
 };
@@ -264,7 +276,9 @@ int main() {
                 .heightOffset = 0.5f,
                 .create = [](const glm::vec3& pos, const glm::quat& /*rot*/) {
                     return std::make_shared<BouncySphereObstacle>(
-                        pos, 0.5f, 1.5f, 1.25f
+                        pos, 0.5f, 1.5f, 1.25f,
+                        "assets/tires_stack.obj",
+                        "assets/tires_stack.png"
                     );
                 },
             },
@@ -273,7 +287,9 @@ int main() {
                 .heightOffset = 0.75f,
                 .create = [](const glm::vec3& pos, const glm::quat& rot) {
                     return std::make_shared<BarrierBoxObstacle>(
-                        pos, glm::vec3(2.0f, 1.5f, 1.0f), rot, 0.25f, 0.7f
+                        pos, glm::vec3(2.0f, 1.5f, 1.0f), rot, 0.25f, 0.7f,
+                        "assets/cross_block.obj",
+                        "assets/cross_block.png"
                     );
                 },
             },
@@ -844,19 +860,16 @@ void render(GameState* state) {
 
     const glm::mat4 vp = projection * view;
     for (const auto& obstacle : state->obstacles) {
-        Texture2D& activeTexture = obstacle->hasCollided()
-            ? state->rainbow_texture
-            : state->renderer.white_texture;
+        Texture2D* collisionTex =
+            obstacle->hasCollided() ? &state->rainbow_texture : nullptr;
 
         obstacle->draw(
             state->pbrShaderProgram,
             vp,
-            state->sphere_mesh,
-            state->cube_mesh,
             state->pbrVBO,
-            activeTexture
+            collisionTex
         );
-    }
+    } 
 
     state->track_texture.bind();
     state->pbrShaderProgram.uniform("MVP", projection * view);
