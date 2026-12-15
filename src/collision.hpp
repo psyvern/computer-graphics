@@ -1,3 +1,4 @@
+#pragma once
 #include "types.h"
 #include <glm/common.hpp>
 #include <glm/ext/quaternion_common.hpp>
