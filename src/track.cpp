@@ -463,7 +463,14 @@ void Track::append(std::shared_ptr<const TrackSegment> segment) {
 	float distanceFromStart;
 
 	if (placedSegments.empty()) {
-		toWorld = glm::mat4(1.0f);
+		const TrackNode& in = segment->getNodes().front();
+
+		glm::mat3 outBase = glm::mat3(glm::vec3(0, 0, -1), glm::vec3(0, 1, 0), glm::vec3(1, 0, 0));
+		glm::mat3 inBase = glm::mat3(in.forward, in.tiltedUp, in.right);
+		glm::mat3 rotation = outBase * glm::transpose(inBase);
+		
+		glm::vec3 translation = - (rotation * in.position);
+		toWorld = glm::translate(glm::mat4(1.0f), translation) * glm::mat4(rotation);
 		distanceFromStart = 0.0f;
 	} else {
 		const PlacedSegment& prev = placedSegments.back();

@@ -194,7 +194,11 @@ public:
 	Track() = default;
 	explicit Track(TrackProfile p) : profile(std::move(p)) {}
 
-	const TrackNode& getFirstNode() const { return placedSegments.front().segment->getNodes().front(); }
+	const TrackNode getFirstNode() const { 
+		const PlacedSegment& first = placedSegments.front();
+		return first.nodeToWorld(first.segment->getNodes().front()); 
+	}
+
 	const TrackProfile& getProfile() const { return profile; }
 
 	TrackContact locate(const glm::vec3& worldPosition, TrackCursor& cursor) const;
