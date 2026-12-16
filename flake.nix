@@ -53,6 +53,7 @@
           glm
           assimp
           zlib
+          yaml-cpp
         ];
 
         nativeBuildInputs = buildInputs;
