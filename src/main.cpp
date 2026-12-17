@@ -274,6 +274,8 @@ int main() {
             ObstacleBlueprint{
                 .weight = 1.0f,
                 .heightOffset = 0.5f,
+                .wallCount = 3,
+                .wallStep = 1.0f,
                 .create = [](const glm::vec3& pos, const glm::quat& /*rot*/) {
                     return std::make_shared<BouncySphereObstacle>(
                         pos, 0.5f, 1.5f, 1.25f,
@@ -285,6 +287,7 @@ int main() {
             ObstacleBlueprint{
                 .weight = 0.7f,
                 .heightOffset = 0.75f,
+                .wallCount = 1,
                 .create = [](const glm::vec3& pos, const glm::quat& rot) {
                     return std::make_shared<BarrierBoxObstacle>(
                         pos, glm::vec3(2.0f, 1.5f, 1.0f), rot, 0.25f, 0.7f,
@@ -295,7 +298,9 @@ int main() {
             },
         },
         obstacleSpacing,
-        halfWidth
+        halfWidth,
+        0.5f,
+        0.20f
     );
 
     std::vector<std::shared_ptr<Obstacle>> initialObstacles;
