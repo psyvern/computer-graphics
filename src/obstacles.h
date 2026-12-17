@@ -248,6 +248,9 @@ public:
         Texture2D* overrideTexture = nullptr
     ) const = 0;
 
+    void setTrackDistance(float distance) { trackDistance_ = distance; }
+    float getTrackDistance() const { return trackDistance_; }
+
 protected:
     Obstacle(std::shared_ptr<Collider> collider, ObstacleAssetSpec assets)
         : collider_(std::move(collider)),
@@ -269,6 +272,7 @@ protected:
     std::shared_ptr<Collider> collider_;
     ObstacleAssetSpec assets_;
     bool lastCollision_ = false;
+    float trackDistance_ = 0.0f;
 };
 
 class BouncySphereObstacle final : public Obstacle {
@@ -278,6 +282,7 @@ public:
 
     BouncySphereObstacle(
         const glm::vec3& position,
+        const glm::quat& orientation,
         float radius,
         float restitution,
         float bounceBoost = 1.25f,
@@ -293,6 +298,7 @@ public:
               }
           ),
           position_(position),
+          orientation_(orientation),
           radius_(radius),
           restitution_(restitution),
           bounceBoost_(bounceBoost) {
@@ -321,6 +327,7 @@ public:
         Transform transform{
             .position = meshOrigin,
             .scale = glm::vec3(meshScale),
+            .rotation = orientation_
         };
         shader.uniform("MVP", vp * transform.matrix());
         mesh().draw(vbo);
@@ -341,12 +348,12 @@ private:
         const ObjBounds& bounds = objBounds();
         const float maxExtent = std::max(bounds.maxExtent(), 1e-5f);
         const float meshScale = (2.0f * radius_) / maxExtent;
-        const glm::vec3 worldCenter = position_ + (bounds.center() * meshScale);
-
+        const glm::vec3 worldCenter = position_ + orientation_ * (bounds.center() * meshScale);
         collider_ = std::make_shared<Sphere>(worldCenter, radius_, restitution_);
     }
 
     glm::vec3 position_;
+    glm::quat orientation_;
     float radius_;
     float restitution_;
     float bounceBoost_;
@@ -581,9 +588,6 @@ public:
             glm::vec3 right = glm::normalize(glm::cross(fwd, up));
             up = glm::normalize(glm::cross(right, fwd));
 
-            const glm::mat3 rotMatrix(right, up, fwd);
-            const glm::quat spawnRot = glm::quat_cast(rotMatrix);
-
             const int count = std::clamp(bp.wallCount, 1, 5);
             const float lateralCenter = std::clamp(
                 lateralGaussianDist(rng_),
@@ -601,11 +605,30 @@ public:
                 lateralOffset = std::clamp(lateralOffset, -maxLateral, maxLateral);
 
                 const float profileHeight = sampleProfileY(profile, lateralOffset);
+                glm::vec2 profileNormalLocal = sampleProfileNormal(profile, lateralOffset);
+
+                glm::vec3 profileNormalWorld = glm::normalize(
+                    right * profileNormalLocal.x +
+                    up * profileNormalLocal.y
+                );
+
+                glm::vec3 spawnForward = glm::cross(profileNormalWorld, right);
+                if (glm::dot(spawnForward, spawnForward) < 1e-8f) {
+                    spawnForward = glm::cross(up, profileNormalWorld);
+                }
+                spawnForward = glm::normalize(spawnForward);
+                const glm::vec3 spawnRight = glm::normalize(glm::cross(spawnForward, profileNormalWorld));
+
+                const glm::mat3 rotMatrix(-spawnRight, profileNormalWorld, spawnForward);
+                const glm::quat spawnRot = glm::quat_cast(rotMatrix);
+
                 const glm::vec3 spawnPos = worldNode.position
                                         + right * lateralOffset
                                         + up * (profileHeight + bp.heightOffset);
 
-                outObstacles.push_back(bp.create(spawnPos, spawnRot));
+                auto obstacle = bp.create(spawnPos, spawnRot);
+                obstacle->setTrackDistance(candidateGlobal);
+                outObstacles.push_back(obstacle);
             }
 
             nextGlobalDistance_ += spacing_;
@@ -666,6 +689,23 @@ private:
         }
 
         return points.front().position.y;
+    }
+
+    static glm::vec2 sampleProfileNormal(const TrackProfile& profile, float x) {
+        const auto& points = profile.getPoints();
+        if (points.empty()) return glm::vec2(0, 1);
+
+        for (size_t i = 0; i + 1 < points.size(); ++i) {
+            const float x0 = points[i].position.x;
+            const float x1 = points[i + 1].position.x;
+            if ((x0 <= x && x <= x1) || (x1 <= x && x <= x0)) {
+                const float dx = x1 - x0;
+                const float t = (std::abs(dx) > 1e-6f) ? (x - x0) / dx : 0.0f;
+                return glm::mix(points[i].normal, points[i + 1].normal, t);
+            }
+        }
+        
+        return points.front().normal;
     }
 
     std::vector<ObstacleBlueprint> blueprints_;

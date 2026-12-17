@@ -23,7 +23,15 @@ std::optional<Collision> Sphere::collide(CollisionEntity target) {
     if (difference_length >= max_difference)
         return std::nullopt;
 
-    difference = glm::normalize(difference);
+    if (difference_length > 1e-6) {
+        difference /= difference_length;
+    } else {
+        const float speed_length = glm::length(target.speed);
+        difference = speed_length > 1e-6
+            ? target.speed / speed_length
+            : vec3(0.0f, 1.0f, 0.0f);
+    }
+
     auto collision_point = difference * max_difference + position;
 
     return std::optional<Collision>({

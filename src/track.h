@@ -214,6 +214,12 @@ public:
 	void append(std::shared_ptr<const TrackSegment> segment);
 	bool updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment);
 	std::pair<glm::vec3, glm::quat> respawn(TrackCursor& cursor) const;
+
+	float distanceAt(const TrackCursor& cursor) const {
+		const PlacedSegment& seg = placedSegments.at(cursor.segment);
+		const std::vector<TrackNode>& nodes = seg.segment->getNodes();
+		return seg.distanceFromStart + nodes[std::min(cursor.node, (unsigned int)nodes.size() - 1)].distance;
+	}
 };
 
 class TrackGenerator {
