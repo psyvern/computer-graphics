@@ -470,6 +470,9 @@ private:
 struct ObstacleBlueprint {
     float weight = 1.0f;
     float heightOffset = 0.0f;
+    int wallCount = 1;      // 1 = obstacle simple, >1 = mur orthogonal côte à côte
+    float wallStep = 0.0f;   // espace supplémentaire entre deux éléments côte à côte
+    float wallGap = 0.0f;
     std::function<std::shared_ptr<Obstacle>(
         const glm::vec3& worldPos,
         const glm::quat& worldRot
@@ -493,7 +496,7 @@ public:
           gaussianSigmaRatio_(gaussianSigmaRatio),
           jitterRatio_(std::clamp(jitterRatio, 0.0f, 0.45f)) {}
 
-    void spawnForSegment(
+void spawnForSegment(
         const PlacedSegment& placedSegment,
         const TrackProfile& profile,
         std::vector<std::shared_ptr<Obstacle>>& outObstacles
@@ -542,13 +545,6 @@ public:
             const TrackNode sampledLocal = interpolateNodeAtDistance(nodes, localDist);
             const TrackNode worldNode = placedSegment.nodeToWorld(sampledLocal);
 
-            const float lateralOffset = std::clamp(
-                lateralGaussianDist(rng_),
-                -maxLateral,
-                maxLateral
-            );
-            const float profileHeight = sampleProfileY(profile, lateralOffset);
-
             const auto& bp = blueprints_[blueprintDist(rng_)];
 
             glm::vec3 fwd = glm::normalize(worldNode.forward);
@@ -561,14 +557,32 @@ public:
             glm::vec3 right = glm::normalize(glm::cross(fwd, up));
             up = glm::normalize(glm::cross(right, fwd));
 
-            const glm::vec3 spawnPos = worldNode.position
-                                    + right * lateralOffset
-                                    + up * (profileHeight + bp.heightOffset);
-
             const glm::mat3 rotMatrix(right, up, fwd);
             const glm::quat spawnRot = glm::quat_cast(rotMatrix);
 
-            outObstacles.push_back(bp.create(spawnPos, spawnRot));
+            const int count = std::max(1, bp.wallCount);
+            const float lateralCenter = std::clamp(
+                lateralGaussianDist(rng_),
+                -maxLateral,
+                maxLateral
+            );
+
+            // Espacement orthogonal entre éléments côte à côte (ex: diamètre ~1.0f + wallGap)
+            const float elementStep = std::max(0.05f, bp.wallStep + bp.wallGap);
+            const float totalWallWidth = static_cast<float>(count - 1) * elementStep;
+            const float startLateral = lateralCenter - 0.5f * totalWallWidth;
+
+            for (int k = 0; k < count; ++k) {
+                float lateralOffset = startLateral + static_cast<float>(k) * elementStep;
+                lateralOffset = std::clamp(lateralOffset, -maxLateral, maxLateral);
+
+                const float profileHeight = sampleProfileY(profile, lateralOffset);
+                const glm::vec3 spawnPos = worldNode.position
+                                        + right * lateralOffset
+                                        + up * (profileHeight + bp.heightOffset);
+
+                outObstacles.push_back(bp.create(spawnPos, spawnRot));
+            }
 
             nextGlobalDistance_ += spacing_;
         }
