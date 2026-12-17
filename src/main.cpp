@@ -152,6 +152,8 @@ class Transform {
 
 #include "obstacles.h"
 
+constexpr int MAX_TIRE_WALL_COUNT = 5;
+
 enum class Difficulty {
     Easy,
     Medium,
@@ -170,7 +172,31 @@ const char* difficultyLabel(Difficulty d) {
     return "DIFFICULTY: MEDIUM";
 }
 
-float difficultySpeedMultiplier(Difficulty d) {
+int baseTireWallCount(Difficulty d) {
+    switch (d) {
+    case Difficulty::Easy:
+        return 2;
+    case Difficulty::Medium:
+        return 3;
+    case Difficulty::Hard:
+        return 4;
+    }
+    return 3;
+}
+
+float baseObstacleSpacing(Difficulty d) {
+    switch (d) {
+    case Difficulty::Easy:
+        return 60.0f;
+    case Difficulty::Medium:
+        return 50.0f;
+    case Difficulty::Hard:
+        return 38.0f;
+    }
+    return 50.0f;
+}
+
+float baseSpeedMultiplier(Difficulty d) {
     switch (d) {
     case Difficulty::Easy:
         return 1.0f;
@@ -180,6 +206,45 @@ float difficultySpeedMultiplier(Difficulty d) {
         return 2.0f;
     }
     return 1.5f;
+}
+
+float difficultySpeedMultiplier(Difficulty d) {
+    return baseSpeedMultiplier(d);
+}
+
+struct DynamicDifficultyParams {
+    float speedMultiplier = 1.0f;
+    float obstacleSpacing = 50.0f;
+    int tireWallCount = 3;
+};
+
+DynamicDifficultyParams computeDynamicDifficulty(Difficulty d, float activePlayTime) {
+    const float t = std::max(0.0f, activePlayTime);
+
+    const float speedMultiplier = baseSpeedMultiplier(d) + t * 0.025f;
+
+    constexpr float minSpacing = 16.0f;
+    const float startSpacing = baseObstacleSpacing(d);
+    const float obstacleSpacing = std::max(minSpacing, startSpacing - t * 0.45f);
+
+    const int bonusWalls = static_cast<int>(t / 20.0f);
+    const int tireWallCount =
+        std::clamp(baseTireWallCount(d) + bonusWalls, 1, MAX_TIRE_WALL_COUNT);
+
+    return DynamicDifficultyParams{
+        .speedMultiplier = speedMultiplier,
+        .obstacleSpacing = obstacleSpacing,
+        .tireWallCount = tireWallCount,
+    };
+}
+
+std::string formatChrono(float seconds) {
+    const float clamped = std::max(0.0f, seconds);
+    const int totalSeconds = static_cast<int>(clamped);
+    const int minutes = totalSeconds / 60;
+    const int secs = totalSeconds % 60;
+    const int centiseconds = static_cast<int>((clamped - static_cast<float>(totalSeconds)) * 100.0f);
+    return std::format("{:02d}:{:02d}.{:02d}", minutes, secs, centiseconds);
 }
 
 Difficulty nextDifficulty(Difficulty d) {
@@ -201,6 +266,7 @@ class GameState {
   public:
     u32 count = 0;
     float fps = 0;
+    float gameplay_time = 0.0f;
     bool in_title_menu = true;
     bool in_pause_menu = false;
 
@@ -242,8 +308,43 @@ class GameState {
     Difficulty difficulty = Difficulty::Medium;
 };
 
+void applyDifficultyToSpawner(GameState& state, const DynamicDifficultyParams& params) {
+    state.obstacleSpawner.setSpacing(params.obstacleSpacing);
+    state.obstacleSpawner.setTireWallCount(params.tireWallCount);
+}
+
+void resetRunWithSelectedDifficulty(GameState& state, const TrackProfile& profile) {
+    state.gameplay_time = 0.0f;
+    state.obstacles.clear();
+
+    const auto initialParams = computeDynamicDifficulty(state.difficulty, 0.0f);
+    applyDifficultyToSpawner(state, initialParams);
+    state.obstacleSpawner.reset();
+
+    state.track = Track(profile);
+    state.track.append(state.gen.next());
+    state.obstacleSpawner.spawnForSegment(
+        state.track.getLastPlacedSegment(), state.track.getProfile(), state.obstacles
+    );
+    state.track.append(state.gen.next());
+    state.obstacleSpawner.spawnForSegment(
+        state.track.getLastPlacedSegment(), state.track.getProfile(), state.obstacles
+    );
+
+    auto result = state.track.mesh(car.getCursor());
+    state.track_data = std::get<0>(result);
+    state.track_indices = std::get<1>(result);
+
+    const auto& first = state.track.getFirstNode();
+    car.setPosition(first.position);
+    car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
+    car.setSpeed(vec3(0.0f));
+    state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
+    camera.update(car, state.road);
+}
+
 void render(GameState* state);
-void update(GLFWwindow* window, GameState& state);
+void update(GLFWwindow* window, GameState& state, float dt);
 
 float get_scale() {
     auto env = std::getenv("SCALE");
@@ -267,14 +368,15 @@ int main() {
     );
 
     const float halfWidth = profile.getWidth() * 0.5f;
-    const float obstacleSpacing = 50.0f;
+    const float obstacleSpacing = baseObstacleSpacing(Difficulty::Medium);
+    const int initialTireWallCount = baseTireWallCount(Difficulty::Medium);
 
     SegmentObstacleSpawner spawner(
         {
             ObstacleBlueprint{
                 .weight = 1.0f,
                 .heightOffset = 0.5f,
-                .wallCount = 3,
+                .wallCount = initialTireWallCount,
                 .wallStep = 1.0f,
                 .create = [](const glm::vec3& pos, const glm::quat& /*rot*/) {
                     return std::make_shared<BouncySphereObstacle>(
@@ -562,7 +664,7 @@ int main() {
 
             state.count += 1;
             state.count %= 512;
-            update(window, state);
+            update(window, state, update_dt);
 
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             render(&state);
@@ -592,7 +694,18 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
         transform,
     };
 
+    const auto dynParams =
+        computeDynamicDifficulty(state.difficulty, state.gameplay_time);
+
     auto result = List::v(
+        Container(
+            List::v(
+                Text("TIME:").color(0xFFCFCFCF),
+                Text(formatChrono(state.gameplay_time)).color(0xFFFFE066)
+            )
+        )
+            .padding(1)
+            .bg(0x3F000000),
         Container(
             List::v(
                 Text("POS:").color(0xFFCFCFCF),
@@ -707,7 +820,12 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                         .space()
                         .child(Button(
                             Text("PLAY").bounded({ 72, 18 }),
-                            [&] { state.in_title_menu = false; }
+                            [&] {
+                                state.in_title_menu = false;
+                                resetRunWithSelectedDifficulty(
+                                    state, state.track.getProfile()
+                                );
+                            }
                         ).hover_bg(0xFF3A7BD5))
                         .child(Button(
                             Text(difficultyLabel(state.difficulty))
@@ -874,7 +992,7 @@ void render(GameState* state) {
             state->pbrVBO,
             collisionTex
         );
-    } 
+    }
 
     state->track_texture.bind();
     state->pbrShaderProgram.uniform("MVP", projection * view);
@@ -896,7 +1014,7 @@ void render(GameState* state) {
     game_gui(*state, state->renderer, vec2(window_width, window_height));
 }
 
-void update(GLFWwindow* window, GameState& state) {
+void update(GLFWwindow* window, GameState& state, float dt) {
     auto controls = Controls::read(window);
 
     if (controls.exit) {
@@ -936,10 +1054,19 @@ void update(GLFWwindow* window, GameState& state) {
     if (skip_frame)
         return;
 
+    const bool is_playing = !state.in_title_menu && !state.in_pause_menu;
+    if (is_playing) {
+        state.gameplay_time += dt;
+    }
+
+    const auto dynParams =
+        computeDynamicDifficulty(state.difficulty, state.gameplay_time);
+    applyDifficultyToSpawner(state, dynParams);
+
     unsigned int previousSegment = car.getCursor().segment;
 
     car.move(
-        controls, state.track, difficultySpeedMultiplier(state.difficulty)
+        controls, state.track, dynParams.speedMultiplier
     );
 
     if (controls.reset) {

@@ -153,8 +153,6 @@ public:
         return it->second;
     }
 
-
-
     void clear() {
         meshes_.clear();
         bounds_.clear();
@@ -217,8 +215,6 @@ public:
         onAssetsChanged(assets_);
     }
 
-
-
     bool checkAndHandleCollision(CarCollisionContext& ctx) {
         if (!collider_) {
             return false;
@@ -266,7 +262,6 @@ protected:
             ObstacleAssetCache::instance().getObjBounds(assets_.objPath);
         }
     }
-
 
     virtual void onCollision(const Collision& hit, CarCollisionContext& ctx) = 0;
     virtual void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) {}
@@ -496,7 +491,36 @@ public:
           gaussianSigmaRatio_(gaussianSigmaRatio),
           jitterRatio_(std::clamp(jitterRatio, 0.0f, 0.45f)) {}
 
-void spawnForSegment(
+    void setSpacing(float spacing) {
+        spacing_ = std::max(0.1f, spacing);
+    }
+
+    float spacing() const {
+        return spacing_;
+    }
+
+    std::vector<ObstacleBlueprint>& blueprints() {
+        return blueprints_;
+    }
+
+    const std::vector<ObstacleBlueprint>& blueprints() const {
+        return blueprints_;
+    }
+
+    void setTireWallCount(int count) {
+        const int clamped = std::clamp(count, 1, 5);
+        for (auto& bp : blueprints_) {
+            if (bp.wallStep > 0.0f || bp.wallGap > 0.0f) {
+                bp.wallCount = clamped;
+                return;
+            }
+        }
+        if (!blueprints_.empty()) {
+            blueprints_.front().wallCount = clamped;
+        }
+    }
+
+    void spawnForSegment(
         const PlacedSegment& placedSegment,
         const TrackProfile& profile,
         std::vector<std::shared_ptr<Obstacle>>& outObstacles
@@ -560,7 +584,7 @@ void spawnForSegment(
             const glm::mat3 rotMatrix(right, up, fwd);
             const glm::quat spawnRot = glm::quat_cast(rotMatrix);
 
-            const int count = std::max(1, bp.wallCount);
+            const int count = std::clamp(bp.wallCount, 1, 5);
             const float lateralCenter = std::clamp(
                 lateralGaussianDist(rng_),
                 -maxLateral,
