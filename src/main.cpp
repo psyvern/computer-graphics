@@ -367,7 +367,10 @@ int main() {
         path_utils::assetPath("assets/segments").string()
     );
 
-    const float halfWidth = profile.getWidth() * 0.5f;
+    float halfWidth = 0.0f;
+    for (const ProfilePoint& point : profile.getPoints()) {
+        halfWidth = std::max(halfWidth, std::abs(point.position.x));
+    }
     const float obstacleSpacing = baseObstacleSpacing(Difficulty::Medium);
     const int initialTireWallCount = baseTireWallCount(Difficulty::Medium);
 
@@ -375,12 +378,12 @@ int main() {
         {
             ObstacleBlueprint{
                 .weight = 1.0f,
-                .heightOffset = 0.5f,
+                .heightOffset = 0.25f,
                 .wallCount = initialTireWallCount,
                 .wallStep = 1.0f,
-                .create = [](const glm::vec3& pos, const glm::quat& /*rot*/) {
+                .create = [](const glm::vec3& pos, const glm::quat& rot) {
                     return std::make_shared<BouncySphereObstacle>(
-                        pos, 0.5f, 1.5f, 1.25f,
+                        pos, rot, 0.5f, 1.5f, 1.25f,
                         "assets/tires_stack.obj",
                         "assets/tires_stack.png"
                     );
@@ -981,7 +984,11 @@ void render(GameState* state) {
     }
 
     const glm::mat4 vp = projection * view;
+    const float carDistance = state->track.distanceAt(car.getCursor());
+
     for (const auto& obstacle : state->obstacles) {
+        if (std::abs(obstacle->getTrackDistance() - carDistance) > OBSTACLE_RENDER_RANGE) continue;
+
         Texture2D* collisionTex =
             obstacle->hasCollided() ? &state->rainbow_texture : nullptr;
 
@@ -1083,10 +1090,21 @@ void update(GLFWwindow* window, GameState& state, float dt) {
         );
     }
 
+    const float carDistance = state.track.distanceAt(car.getCursor());
+
+    /* Delete obstacles tha are outside the rendering range (won't appear again when driving backwards) */
+    std::erase_if(state.obstacles, [&](const std::shared_ptr<Obstacle>& obstacle) {
+        return obstacle->getTrackDistance() < carDistance - OBSTACLE_RENDER_RANGE;
+    });
+
     vec3 carPos = car.getPosition();
     vec3 carSpeed = car.getSpeed();
 
     for (auto& obstacle : state.obstacles) {
+        /* Skip collision checks for obstacles that are too far away */
+        if (std::abs(obstacle->getTrackDistance() - carDistance) > OBSTACLE_COLLISION_RANGE)
+            continue;
+
         bool hit = false;
         CarCollisionContext ctx{
             .position = carPos,
