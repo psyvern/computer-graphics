@@ -391,11 +391,12 @@ int main() {
             },
             ObstacleBlueprint{
                 .weight = 0.7f,
-                .heightOffset = 0.75f,
+                .heightOffset = 0.0f,
                 .wallCount = 1,
                 .create = [](const glm::vec3& pos, const glm::quat& rot) {
                     return std::make_shared<BarrierBoxObstacle>(
-                        pos, glm::vec3(2.0f, 1.5f, 1.0f), rot, 0.25f, 0.7f,
+                        pos, glm::vec3(2.0f, 1.5f, 1.0f), 
+                        rot * glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0)), 0.25f, 0.7f,
                         "assets/cross_block.obj",
                         "assets/cross_block.png"
                     );
