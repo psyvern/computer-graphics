@@ -1,25 +1,26 @@
 #include "constants.hpp"
+#include "mesh.hpp"
+#include "transform.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <glm/ext/scalar_constants.hpp>
 #include <memory>
 #include <numbers>
-#define GLM_ENABLE_EXPERIMENTAL
-#define STB_IMAGE_IMPLEMENTATION
 
 #include "assets.h"
 #include "bezier.cpp"
+#include "camera.hpp"
+#include "car.hpp"
 #include "collision.hpp"
 #include "controls.hpp"
 #include "font.cpp"
-#include "glm_format.cpp"
+
 #include "gui.hpp"
-#include "objects.cpp"
+#include "objects.hpp"
+#include "obstacles.h"
+#include "path_utils.hpp"
 #include "track.cpp"
 #include "types.h"
-#include "path_utils.hpp"
-#include "car.hpp"
-#include "camera.hpp"
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -61,96 +62,10 @@ class Particle {
     u32 lifetime;
 };
 
-class Mesh {
-  public:
-    std::vector<float> data;
-    std::vector<u32> indices;
-
-    static Mesh read(std::string path) {
-        Assimp::Importer importer;
-        const aiScene* scene = importer.ReadFile(
-            path,
-            aiProcess_Triangulate | aiProcess_FlipUVs |
-                aiProcess_JoinIdenticalVertices
-        );
-
-        std::vector<float> data;
-        std::vector<u32> indices;
-        for (int i = 0; i < scene->mNumMeshes; i++) {
-            const aiMesh* mesh = scene->mMeshes[i];
-            const uint32_t baseVertex = static_cast<uint32_t>(data.size() / 11);
-
-            for (unsigned int j = 0; j < mesh->mNumVertices; j++) {
-                const aiVector3D position = mesh->mVertices[j];
-                const aiVector3D normal =
-                    mesh->HasNormals() ? mesh->mNormals[j]
-                                       : aiVector3D(0.0f, 1.0f, 0.0f);
-                const aiVector3D texture =
-                    mesh->HasTextureCoords(0) ? mesh->mTextureCoords[0][j]
-                                              : aiVector3D(0.0f, 0.0f, 0.0f);
-
-                data.push_back(position.x);
-                data.push_back(position.y);
-                data.push_back(position.z);
-                data.push_back(1.0f);
-                data.push_back(1.0f);
-                data.push_back(1.0f);
-                data.push_back(texture.x);
-                data.push_back(texture.y);
-                data.push_back(normal.x);
-                data.push_back(normal.y);
-                data.push_back(normal.z);
-            }
-
-            for (unsigned int j = 0; j < mesh->mNumFaces; j++) {
-                const aiFace face = mesh->mFaces[j];
-                if (face.mNumIndices < 3) {
-                    continue;
-                }
-                indices.push_back(baseVertex + face.mIndices[0]);
-                indices.push_back(baseVertex + face.mIndices[1]);
-                indices.push_back(baseVertex + face.mIndices[2]);
-            }
-        }
-
-        return Mesh{
-            std::move(data),
-            std::move(indices),
-        };
-    }
-
-    void draw(VBO& vbo) {
-        vbo.data(data, GL_STATIC_DRAW);
-        glDrawElements(
-            GL_TRIANGLES,
-            static_cast<GLsizei>(indices.size()),
-            GL_UNSIGNED_INT,
-            indices.data()
-        );
-    }
-};
-
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 
 u32 window_width = 800;
 u32 window_height = 600;
-
-class Transform {
-  public:
-    vec3 position;
-    vec3 scale = vec3(1);
-    quat rotation;
-
-    glm::mat4 matrix() {
-        auto t = glm::translate(mat4(1), position);
-        auto r = glm::toMat4(rotation);
-        auto s = glm::scale(mat4(1), scale);
-
-        return t * r * s;
-    }
-};
-
-#include "obstacles.h"
 
 constexpr int MAX_TIRE_WALL_COUNT = 5;
 
@@ -977,10 +892,11 @@ void render(GameState* state) {
             .rotation = vec3(
                 0, -glm::radians(car.getWheelDirection() * is_front * 30.0f), 0
             ),
+            .parent = &transform,
         };
 
         state->pbrShaderProgram.uniform(
-            "MVP", projection * view * transform.matrix() * wheel.matrix()
+            "MVP", projection * view * wheel.matrix()
         );
         state->wheel_mesh.draw(state->pbrVBO);
     }

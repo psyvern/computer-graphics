@@ -1,8 +1,6 @@
-#define GLM_ENABLE_EXPERIMENTAL
-
 #include "color.hpp"
 #include "gui.hpp"
-#include "objects.cpp"
+#include "objects.hpp"
 #include "types.h"
 #include <GLFW/glfw3.h>
 #include <glm/ext/matrix_transform.hpp>

@@ -1,5 +1,3 @@
-#define GLM_ENABLE_EXPERIMENTAL
-
 #include "collision.hpp"
 #include "types.h"
 #include <glm/common.hpp>

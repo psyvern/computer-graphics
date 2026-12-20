@@ -1,5 +1,4 @@
 #pragma once
-#define GLM_ENABLE_EXPERIMENTAL
 
 #include "bezier.cpp"
 #include "glm_format.cpp"

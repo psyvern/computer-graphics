@@ -1,12 +1,11 @@
 #pragma once
-#include <functional>
-#define GLM_ENABLE_EXPERIMENTAL
 
 #include "color.hpp"
-#include "objects.cpp"
+#include "objects.hpp"
 #include "types.h"
 #include <GLFW/glfw3.h>
 #include <array>
+#include <functional>
 #include <glm/glm.hpp>
 #include <memory>
 

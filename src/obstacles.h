@@ -1,8 +1,10 @@
 #pragma once
 
 #include "collision.hpp"
+#include "mesh.hpp"
 #include "path_utils.hpp"
 #include "track.h"
+#include "transform.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,12 +21,6 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
-
-// Types définis dans main.cpp / headers inclus avant obstacles.h
-class ShaderProgram;
-class Mesh;
-class VBO;
-class Texture2D;
 
 struct CarCollisionContext {
     glm::vec3& position;

@@ -26,14 +26,21 @@ set(REFLECTCPP_YAML ON)
 add_subdirectory(reflect-cpp)
 
 add_executable(main
+	src/camera.cpp
+	src/car.cpp
 	src/collision.cpp
 	src/color.cpp
 	src/controls.cpp
 	src/main.cpp
-	src/car.cpp
-	src/camera.cpp
+	src/mesh.cpp
+	src/objects.cpp
 )
 target_include_directories(main PRIVATE "${STB_INCLUDE_DIR}")
+
+target_compile_definitions(main PRIVATE
+	GLM_ENABLE_EXPERIMENTAL
+	STB_IMAGE_IMPLEMENTATION
+)
 
 add_custom_target(copy_assets ALL
 	COMMAND ${CMAKE_COMMAND} -E copy_directory

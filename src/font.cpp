@@ -1,6 +1,4 @@
-#define STB_IMAGE_IMPLEMENTATION
-
-#include "objects.cpp"
+#include "objects.hpp"
 #include "types.h"
 #include <vector>
 
