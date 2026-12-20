@@ -22,6 +22,8 @@ Controls Controls::read(GLFWwindow* window) {
 
     result.boost = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT);
     result.jump = glfwGetKey(window, GLFW_KEY_SPACE);
+    result.roll = glfwGetKey(window, GLFW_KEY_LEFT_CONTROL);
+    result.reset = glfwGetKey(window, GLFW_KEY_R);
 
     result.scale_change =
         glfwGetKey(window, GLFW_KEY_M) - glfwGetKey(window, GLFW_KEY_N);

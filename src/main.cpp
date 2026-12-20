@@ -419,6 +419,7 @@ int main() {
     state.track_indices = std::get<1>(result);
 
     const auto& first = state.track.getFirstNode();
+    car.loadParams(path_utils::assetPath("assets/config.yaml"));
     car.setPosition(first.position);
     car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
     state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
@@ -933,6 +934,10 @@ void update(GLFWwindow* window, GameState& state) {
         controls, state.track, difficultySpeedMultiplier(state.difficulty)
     );
 
+    if (controls.reset) {
+        car.respawn(state.track);
+    }
+
     if (car.getCursor().segment != previousSegment &&
         state.track.updateTrack(
             previousSegment, car.getCursor().segment, state.gen.next()
@@ -965,11 +970,6 @@ void update(GLFWwindow* window, GameState& state) {
 
     car.setPosition(car.getPosition() + cumulative_position);
     car.setSpeed(car.getSpeed() + cumulative_speed);
-
-    if (glfwGetKey(window, GLFW_KEY_R)) {
-        car.setOrientation(glm::quat());
-        car.setPosition(glm::vec3(0, 0, -20));
-    }
 
     state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
     camera.update(car, state.road);

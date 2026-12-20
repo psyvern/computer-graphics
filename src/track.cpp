@@ -294,7 +294,7 @@ ProfileContact TrackProfile::getProfileContact(glm::vec2 point) const {
 
 	float bestDistanceSquared = FLT_MAX;
 	unsigned int bestIndex = 0;
-	float best_t = 0.0f;
+	float best_t = 0.0f, bestRawT, bestLength;
 
 	for (int i = 0; i < points.size() - 1; ++i) {
 		const ProfilePoint& current = points[i];
@@ -302,8 +302,8 @@ ProfileContact TrackProfile::getProfileContact(glm::vec2 point) const {
 
 		glm::vec2 dir(next.position - current.position);
 		float dd = glm::dot(dir, dir);
-		float t = (dd > 1e-12) ? 
-			glm::clamp(glm::dot(point - current.position, dir) / dd, 0.0f, 1.0f) : 0;
+		float raw_t = (dd > 1e-12) ? glm::dot(point - current.position, dir) / dd : 0;
+		float t = glm::clamp(raw_t, 0.0f, 1.0f);
 		
 		glm::vec2 diff = point - (current.position + t * dir);
 		float distanceSquared = glm::dot(diff, diff);
@@ -312,6 +312,8 @@ ProfileContact TrackProfile::getProfileContact(glm::vec2 point) const {
 			bestDistanceSquared = distanceSquared;
 			bestIndex = i;
 			best_t = t;
+			bestRawT = raw_t;
+			bestLength = glm::length(dir);
 		}
 	}
 
@@ -326,7 +328,36 @@ ProfileContact TrackProfile::getProfileContact(glm::vec2 point) const {
 	contact.positionAlongProfile = one_minus_best_t * a.u + best_t * b.u;
 	contact.signedDistance = glm::dot(point - contact.position, contact.normal);
 
+	if (!loop) {
+		if (bestIndex == 0 && bestRawT < 0.0f)
+			contact.overshoot = -bestRawT * bestLength;
+		else if (bestIndex + 2 == points.size() && bestRawT > 1.0f)
+			contact.overshoot = (bestRawT - 1.0f) * bestLength;
+		else
+			contact.overshoot = 0.0f;
+	}
+
 	return contact;
+}
+
+ProfilePoint TrackProfile::pointAtU(float u) const {
+	if (u <= points.front().u) return points.front();
+
+	for (int i = 0; i < points.size() - 1; ++i) {
+		if (u <= points[i + 1].u) {
+			float diff = points[i + 1].u - points[i].u;
+			float t = (diff > 1e-6f) ? (u - points[i].u) / diff : 0.0f;
+
+			ProfilePoint p;
+			p.position = glm::mix(points[i].position, points[i + 1].position, t);
+			p.normal = glm::normalize(glm::mix(points[i].normal, points[i + 1].normal, t));
+			p.u = u;
+
+			return p;
+		}
+	}
+
+	return points.back();
 }
 
 TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const {
@@ -379,8 +410,7 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	float currentForwardOffset = glm::dot(localPosition - current.position, current.forward);
 	float nextForwardOffset = glm::dot(localPosition - next.position, next.forward);
 
-	float lambda;
-	lambda = glm::clamp(
+	float lambda = glm::clamp(
 		currentForwardOffset / (currentForwardOffset - nextForwardOffset),
 		0.0f,
 		1.0f
@@ -394,7 +424,7 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 		(*currentSegment).toWorld * glm::vec4(fwd, 0.0f)
 	));
 	glm::vec3 up = one_minus_lambda * current.tiltedUp + lambda * next.tiltedUp;
-	up = glm::normalize(up - fwd * glm::dot(up, fwd)); // Ortonormalizzazione
+	up = glm::normalize(up - fwd * glm::dot(up, fwd)); /* Orthonormalization */
 	glm::vec3 right = glm::cross(fwd, up);
 	float tilt = glm::mix(current.tilt, next.tilt, lambda);
 
@@ -402,16 +432,21 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	glm::vec2 localPositionProfile(glm::dot(diff, right), glm::dot(diff, up));
 	ProfileContact profileContact = profile.getProfileContact(localPositionProfile);
 
-	return {
-		i,
-		lambda,
-		profileContact.positionAlongProfile,
-		profileContact.signedDistance,
-		(*currentSegment).toWorld * glm::vec4(pos + right * profileContact.position.x + up * profileContact.position.y, 1.0f),
-		(*currentSegment).toWorld * glm::vec4(glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y), 0.0f),
-		worldForward,
-		tilt,
-	};
+	TrackContact trackContact;
+
+	trackContact.index = i;
+	trackContact.lambda = lambda;
+	trackContact.positionAlongProfile = profileContact.positionAlongProfile;
+	trackContact.signedDistance = profileContact.signedDistance;
+	trackContact.position = (*currentSegment).toWorld * 
+		glm::vec4(pos + right * profileContact.position.x + up * profileContact.position.y, 1.0f);
+	trackContact.normal = (*currentSegment).toWorld * 
+		glm::vec4(glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y), 0.0f);
+	trackContact.forward = worldForward;
+	trackContact.tilt = tilt;
+	trackContact.overshoot = profileContact.overshoot;
+	
+	return trackContact;
 }
 
 FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& cursor) const {
@@ -423,7 +458,8 @@ FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& curs
 		contact.position, 
 		contact.normal,
 		contact.forward,
-		contact.tilt
+		contact.tilt,
+		contact.overshoot
 	};
 }
 
@@ -504,6 +540,42 @@ void Track::append(std::shared_ptr<const TrackSegment> segment) {
 bool Track::updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment) {
 	if (currentSegment + 1 >= placedSegments.size()) append(nextSegment);
 	return currentSegment != previousSegment;
+}
+
+std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor) const {
+	const int penalty = 10;
+
+	int nodeId = cursor.node - penalty;
+	int segmentId = cursor.segment;
+	while (nodeId < 0 && segmentId > 0) {
+		segmentId--;
+		nodeId += placedSegments.at(segmentId).segment->getNodes().size();
+	}
+	nodeId = std::max(0, nodeId);
+
+	/* Update cursor */
+	cursor.segment = segmentId;
+	cursor.node = nodeId;
+
+	const PlacedSegment& seg = placedSegments.at(segmentId);
+	const std::vector<TrackNode>& nodes = seg.segment->getNodes();
+	const TrackNode node = seg.nodeToWorld(nodes[nodeId]);
+
+	const ProfilePoint center = profile.pointAtU(profile.getWidth() * 0.5f);
+	
+	glm::vec3 position = 
+		node.position +
+		node.right * center.position.x +
+		node.tiltedUp * center.position.y;
+
+	glm::vec3 up = glm::normalize(
+		node.right * center.normal.x +
+		node.tiltedUp * center.normal.y
+	);
+
+	glm::quat orientation = glm::quatLookAt(glm::normalize(node.forward), up);
+
+	return { position, orientation };
 }
 
 /**

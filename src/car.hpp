@@ -6,6 +6,24 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+struct CarParams {
+    float maxSpeed;
+    float maxBoostSpeed;
+    float groundedTurnSpeed;
+    float airborneRollSpeed;
+    float airborneYawSpeed;
+    float airbornePitchSpeed;
+    float turnSpeedMultiplier;
+    float acceleration;
+    float boostAcceleration;
+    float drag;
+    float airDrag;
+    float flipTime;
+    float edgeTolerance;
+    float fallDepth;
+    int fallFrames;
+};
+
 class Car {
 
 private:
@@ -23,7 +41,11 @@ private:
 
     bool on_floor = true;
 
+    bool falling = false;
+    int fall_frames = 0;
+
     TrackCursor track_cursor;
+    CarParams params;
 
 public:
 
@@ -49,4 +71,7 @@ public:
     glm::vec3 front();
     float yaw();
     void move(Controls controls, const Track& track, float speed_multiplier);
+    void respawn(const Track& track);
+
+    void loadParams(const std::string& path);
 };

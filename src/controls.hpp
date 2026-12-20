@@ -18,12 +18,14 @@ class Controls {
 
     bool boost;
     bool jump;
+    bool roll;
 
     i8 scale_change;
     bool scale_reset;
 
     bool mouse_left;
 
+    bool reset;
     bool exit;
 
     static Controls read(GLFWwindow* window);

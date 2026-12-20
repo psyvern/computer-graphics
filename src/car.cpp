@@ -1,9 +1,14 @@
 #include "car.hpp"
-#include "constants.hpp"
 
 #include <cmath>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <rfl.hpp>
+#include <rfl/yaml.hpp>
+
+struct CarConfig {
+    rfl::Rename<"CarParams", CarParams> carParams;
+};
 
 glm::quat offsetOrientation(
     glm::quat orientation,
@@ -46,15 +51,11 @@ void Car::move(
     auto is_turning = controls.horizontal != 0.0f;
 
     // speed_multiplier defined by difficulty
-    auto max_speed = (controls.boost ? MAX_BOOST_SPEED : MAX_SPEED) *
-                        (is_turning ? TURN_SPEED_MULTIPLIER : 1) *
+    auto max_speed = (controls.boost ? params.maxBoostSpeed : params.maxSpeed) *
+                        (is_turning ? params.turnSpeedMultiplier : 1) *
                         speed_multiplier;
 
-    if (on_floor) {
-        wheel_direction = controls.horizontal;
-    } else {
-        wheel_direction = 0;
-    }
+    wheel_direction = controls.horizontal;
 
     float yaw = 0;
     float pitch = 0;
@@ -63,31 +64,31 @@ void Car::move(
     if (rotation_speed == glm::vec2(0.0f)) {
         if (on_floor)
             yaw -= glm::radians(
-                controls.horizontal * 2.0f * controls.vertical
+                controls.horizontal * params.groundedTurnSpeed * controls.vertical
             );
         else {
-            if (controls.boost) {
-                roll -= 3 * glm::radians(controls.horizontal);
+            if (controls.roll) {
+                roll -= params.airborneRollSpeed * glm::radians(controls.horizontal);
             } else {
-                yaw -= 3 * glm::radians(controls.horizontal);
+                yaw -= params.airborneYawSpeed * glm::radians(controls.horizontal);
             }
-            pitch -= 3 * glm::radians(controls.vertical);
+            pitch -= params.airbornePitchSpeed * glm::radians(controls.vertical);
         }
     }
 
     if (on_floor) {
         auto front = this->orientation * glm::vec3(0.0f, 0.0f, -1.0f);
         auto acceleration =
-            (controls.boost ? BOOST_ACCELERATION : ACCELERATION) *
-            (is_turning ? TURN_SPEED_MULTIPLIER : 1);
+            (controls.boost ? params.boostAcceleration : params.boostAcceleration) *
+            (is_turning ? params.turnSpeedMultiplier : 1);
         speed += controls.vertical * acceleration * front;
 
         auto speed_magnitude = glm::length(speed);
         if (speed_magnitude > 0.0f) {
-            if (speed_magnitude < DRAG) {
+            if (speed_magnitude < params.drag) {
                 speed = glm::vec3(0.0f);
             } else {
-                speed -= DRAG * glm::normalize(speed);
+                speed -= params.drag * glm::normalize(speed);
             }
         }
 
@@ -110,7 +111,7 @@ void Car::move(
                 rotation_speed =
                     glm::vec2(-controls.horizontal, -controls.vertical);
                 if (rotation_speed != glm::vec2(0.0f)) {
-                    jump_state = -FLIP_TIME;
+                    jump_state = -params.flipTime;
                     rotation_speed = glm::normalize(rotation_speed);
                     speed = front * (controls.vertical * 0.3f) +
                             right * (controls.horizontal * 0.3f);
@@ -125,8 +126,8 @@ void Car::move(
     space_last_pressed = controls.jump;
 
     if (jump_state < 0) {
-        roll += 2.0f * std::numbers::pi / FLIP_TIME * rotation_speed.x;
-        pitch += 2.0f * std::numbers::pi / FLIP_TIME * rotation_speed.y;
+        roll += 2.0f * std::numbers::pi / params.flipTime * rotation_speed.x;
+        pitch += 2.0f * std::numbers::pi / params.flipTime * rotation_speed.y;
         jump_state += 1;
 
         if (jump_state == 0)
@@ -143,6 +144,22 @@ void Car::move(
     position += speed;
 
     auto road = track.find_vertex(this->position, track_cursor);
+    
+    if (!falling && road.overshoot > params.edgeTolerance) {
+        falling = true;
+        fall_frames = 0;
+    }
+    
+    if (falling) {
+        fall_frames++;
+        on_floor = false;
+        surface_up = road.up;
+
+        const float drop = glm::dot(road.position - position, road.up);
+        if (drop > params.fallDepth || fall_frames > params.fallFrames) respawn(track);
+        return;
+    }
+    
     surface_up = road.up;
 
     on_floor = on_floor || road.distance < 1e-3f;
@@ -158,4 +175,34 @@ void Car::move(
         rotation_speed = glm::vec2(0);
         jump_state = 1;
     }
+}
+
+void Car::respawn(const Track& track) {
+    auto [position, orientation] = track.respawn(track_cursor);
+
+    this->position = position;
+    this->orientation = orientation;
+
+    speed = glm::vec3(0.0f);
+    rotation_speed = glm::vec2(0.0f);
+    jump_state = 1;
+
+    on_floor = true;
+    falling = false;
+    fall_frames = 0;
+    surface_up = orientation * glm::vec3(0, 1, 0);
+}
+
+void Car::loadParams(const std::string& path) {
+    std::ifstream file(path);
+    if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
+
+    auto result = rfl::yaml::read<CarConfig>(file);
+    if (!result) {
+        throw std::runtime_error(
+            "Failed to parse camera parameters from " + path + ": " +
+            result.error().what()
+        );
+    }
+    params = result->carParams.get();
 }

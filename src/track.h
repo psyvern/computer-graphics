@@ -52,6 +52,7 @@ struct ProfileContact {
 	float signedDistance;
 	glm::vec2 position;
 	glm::vec2 normal;
+	float overshoot;
 };
 
 struct TrackContact {
@@ -63,6 +64,7 @@ struct TrackContact {
 	glm::vec3 normal;
 	glm::vec3 forward;
 	float tilt;
+	float overshoot;
 };
 
 struct FindVertexResult {
@@ -73,6 +75,7 @@ struct FindVertexResult {
 	glm::vec3 up;
 	glm::vec3 forward;
 	float tilt;
+	float overshoot;
 };
 
 struct TrackCursor {
@@ -165,6 +168,7 @@ public:
 
 	ProfilePoint evaluateBezierPoints(const BezierKnot2D& a, const BezierKnot2D& b, float t);
 	ProfileContact getProfileContact(glm::vec2 point) const;
+	ProfilePoint pointAtU(float u) const;
 };
 
 class TrackMesh {
@@ -208,6 +212,7 @@ public:
 
 	void append(std::shared_ptr<const TrackSegment> segment);
 	bool updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment);
+	std::pair<glm::vec3, glm::quat> respawn(TrackCursor& cursor) const;
 };
 
 class TrackGenerator {

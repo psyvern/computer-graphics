@@ -6,3 +6,20 @@ CameraParams:
   heightAboveTarget: 1.0
   speedSmoothing: 0.01
   chaseSpeed: 0.8
+
+CarParams:
+  maxSpeed: 0.3
+  maxBoostSpeed: 0.5
+  groundedTurnSpeed: 2.0
+  airborneRollSpeed: 6.5
+  airborneYawSpeed: 3.0
+  airbornePitchSpeed: 3.0
+  turnSpeedMultiplier: 1.0
+  acceleration: 0.05
+  boostAcceleration: 0.2
+  drag: 0.025
+  airDrag: 0.025
+  flipTime: 30
+  edgeTolerance: 0.15
+  fallDepth: 5.0
+  fallFrames: 180
