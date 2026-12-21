@@ -2,6 +2,7 @@
 #include "mesh.hpp"
 #include "transform.hpp"
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <glm/ext/scalar_constants.hpp>
 #include <memory>
@@ -183,6 +184,7 @@ class GameState {
     float gameplay_time = 0.0f;
     bool in_title_menu = true;
     bool in_pause_menu = false;
+    bool track_dirty = true;
 
     ShaderProgram shaderProgramOrange;
     ShaderProgram shaderProgramYellow;
@@ -209,10 +211,12 @@ class GameState {
 
     VAO VAOs[2] = { VAO::empty(), VAO::empty() };
     VAO meshVAO = VAO::empty();
+    VAO trackVAO = VAO::empty();
 
     VBO VBO0 = VBO::empty();
     VBO VBO1 = VBO::empty();
     VBO meshVBO = VBO::empty();
+    VBO trackVBO = VBO::empty();
 
     // The inputs of the last frame
     Controls controls;
@@ -251,6 +255,7 @@ void resetRunWithSelectedDifficulty(GameState& state, const TrackProfile& profil
     auto result = state.track.mesh(car.getCursor());
     state.track_data = std::get<0>(result);
     state.track_indices = std::get<1>(result);
+    state.track_dirty = true;
 
     const auto& first = state.track.getFirstNode();
     car.setPosition(first.position);
@@ -476,7 +481,6 @@ int main() {
         Mesh::read(path_utils::assetPath("assets/cube.obj").string());
     state.sphere_mesh =
         Mesh::read(path_utils::assetPath("assets/sphere.obj").string());
-    
 
     state.rainbow_texture = Texture2D::from_fn(
         9,
@@ -512,6 +516,7 @@ int main() {
     auto result = state.track.mesh(car.getCursor());
     state.track_data = std::get<0>(result);
     state.track_indices = std::get<1>(result);
+    state.track_dirty = true;
 
     const auto& first = state.track.getFirstNode();
     car.loadParams(path_utils::assetPath("assets/config.yaml"));
@@ -558,6 +563,21 @@ int main() {
     state.meshVAO.enableAttributeArray(2);
     state.meshVAO.enableAttributeArray(3);
     state.meshVBO = VBO::create(
+        {
+            { GL_FLOAT, 3 },
+            { GL_FLOAT, 3 },
+            { GL_FLOAT, 2 },
+            { GL_FLOAT, 3 },
+    }
+    );
+
+    state.trackVAO = VAO::gen();
+    state.trackVAO.bind();
+    state.trackVAO.enableAttributeArray(0);
+    state.trackVAO.enableAttributeArray(1);
+    state.trackVAO.enableAttributeArray(2);
+    state.trackVAO.enableAttributeArray(3);
+    state.trackVBO = VBO::create(
         {
             { GL_FLOAT, 3 },
             { GL_FLOAT, 3 },
@@ -628,9 +648,6 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
         vec2(0),
         transform,
     };
-
-    const auto dynParams =
-        computeDynamicDifficulty(state.difficulty, state.gameplay_time);
 
     auto result = List::v(
         Container(
@@ -829,58 +846,25 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
 }
 
 void render(GameState* state) {
-    auto projection = glm::perspective(
-        glm::radians(70.0f), (float) window_width / window_height, 0.1f, 100.0f
+    const mat4 projection = glm::perspective(
+        glm::radians(70.0f),
+        static_cast<float>(window_width) / static_cast<float>(window_height),
+        0.1f,
+        100.0f
     );
+    const mat4 view = camera.viewMatrix();
+    const mat4 vp = projection * view;
 
-    auto view = camera.viewMatrix();
-
-    Transform transform = {
-        glm::vec3(0, 1, -1),
-    };
-
+    Transform transform = { glm::vec3(0, 1, -1) };
     state->shaderProgramOrange.use();
-    state->shaderProgramOrange.uniform(
-        "MVP", projection * view * transform.matrix()
-    );
-
+    state->shaderProgramOrange.uniform("MVP", vp * transform.matrix());
     state->VAOs[0].bind();
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    transform = {
-        vec3(1, 1, 0),
-        vec3(0.25),
-        vec3(0, 0, ((float) state->count) / 512.0f * 2.0f * static_cast<float>(pi)),
-    };
-
-    state->shaderProgramYellow.use();
-    state->shaderProgramYellow.uniform(
-        "MVP", projection * view * transform.matrix()
-    );
-
-    state->renderer.white_texture.bind();
-
-    state->VBO1.data(
-        sizeof(assets::mesh::CUBE), assets::mesh::CUBE, GL_STATIC_DRAW
-    );
-    state->VAOs[1].bind();
-
-    transform = {
-        vec3(0),
-        vec3(50),
-        vec3(glm::radians(90.0f), 0, 0),
-    };
-
-    state->shaderProgramYellow.uniform(
-        "MVP", projection * view * transform.matrix()
-    );
-
-    state->rainbow_texture.bind();
-
-    transform = {
-        car.getPosition(),
-        car.getScale(),
-        car.getOrientation(),
+    transform = Transform{
+        .position = car.getPosition(),
+        .scale = car.getScale(),
+        .rotation = car.getOrientation(),
     };
 
     auto& lit = state->litShaderProgram;
@@ -904,22 +888,29 @@ void render(GameState* state) {
     state->lighting.setModel(state->litShaderProgram, carModel);
     state->car_mesh.draw(state->meshVBO);
 
-    state->tire_texture.bind();
-
-    std::vector<vec2> wheel_positions = {
+    static constexpr std::array<vec2, 4> wheel_positions = {
         vec2(-1, -1),
         vec2(1, -1),
         vec2(1, 1),
         vec2(-1, 1),
     };
 
-    for (auto i = 0; i < 4; i++) {
-        auto is_front = i < 2;
-        auto pos = wheel_positions[i];
-        auto wheel = Transform{
-            .position = vec3((1.25f + is_front * 0.1f) * pos.x, 0, 1.7 * pos.y + 0.4),
+    state->tire_texture.bind();
+    const float steer_base = glm::radians(car.getWheelDirection() * 30.0f);
+
+    for (int i = 0; i < 4; ++i) {
+        const bool is_front = i < 2;
+        const vec2 pos = wheel_positions[i];
+        Transform wheel = {
+            .position = vec3(
+                (1.25f + (is_front ? 0.1f : 0.0f)) * pos.x,
+                0.0f,
+                1.7f * pos.y + 0.4f
+            ),
             .rotation = vec3(
-                0, -glm::radians(car.getWheelDirection() * is_front * 30.0f), 0
+                0.0f,
+                is_front ? -steer_base : 0.0f,
+                0.0f
             ),
             .parent = &transform,
         };
@@ -929,12 +920,15 @@ void render(GameState* state) {
         state->wheel_mesh.draw(state->meshVBO);
     }
 
-    const glm::mat4 vp = projection * view;
+    // Obstacles dans la portée d'affichage
     const float carDistance = state->track.distanceAt(car.getCursor());
 
     state->meshVAO.bind();
     for (const auto& obstacle : state->obstacles) {
-        if (std::abs(obstacle->getTrackDistance() - carDistance) > OBSTACLE_RENDER_RANGE) continue;
+        if (std::abs(obstacle->getTrackDistance() - carDistance) >
+            OBSTACLE_RENDER_RANGE) {
+            continue;
+        }
 
         Texture2D* collisionTex =
             obstacle->hasCollided() ? &state->rainbow_texture : nullptr;
@@ -950,7 +944,11 @@ void render(GameState* state) {
     state->track_texture.bind();
     state->lighting.uploadMaterial(state->litShaderProgram, materials::ROAD);
     state->lighting.setModel(state->litShaderProgram, glm::mat4(1.0f));
-    state->meshVBO.data(state->track_data, GL_STATIC_DRAW);
+    state->trackVAO.bind();
+    if (state->track_dirty) {
+        state->trackVBO.data(state->track_data, GL_STATIC_DRAW);
+        state->track_dirty = false;
+    }
 
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
@@ -1034,6 +1032,7 @@ void update(GLFWwindow* window, GameState& state, float dt) {
         auto result = state.track.mesh(car.getCursor());
         state.track_data = std::get<0>(result);
         state.track_indices = std::get<1>(result);
+        state.track_dirty = true;
 
         state.obstacleSpawner.spawnForSegment(
             state.track.getLastPlacedSegment(),
@@ -1046,7 +1045,7 @@ void update(GLFWwindow* window, GameState& state, float dt) {
 
     // Delete obstacles that are outside the rendering range (won't appear again
     // when driving backwards)
-    std::erase_if(state.obstacles, [&](auto obstacle) {
+    std::erase_if(state.obstacles, [&](const auto& obstacle) {
         return obstacle->getTrackDistance() <
                carDistance - OBSTACLE_RENDER_RANGE;
     });
