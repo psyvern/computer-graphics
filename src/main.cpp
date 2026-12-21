@@ -332,6 +332,26 @@ int main() {
                         );
                     },
             },
+            {
+                .weight = 0.6f,
+                .heightOffset = 0.02f,
+                .wallCount = 1,
+                .create =
+                    [](auto pos, auto rot) {
+                        return std::make_shared<BoosterObstacle>(
+                            pos,
+                            glm::vec3(2.4f, 0.15f, 4.4f),
+                            rot * glm::angleAxis(
+                                      glm::radians(180.0f), glm::vec3(0, 1, 0)
+                                  ),
+                            45.0f, // boostSpeed
+                            0.65f, // boostDuration
+                            20.0f, // accelRate
+                            "assets/booster.obj",
+                            "assets/booster.png"
+                        );
+                    },
+            }
         },
         obstacleSpacing,
         halfWidth,
@@ -999,12 +1019,51 @@ void update(GLFWwindow* window, GameState& state, float dt) {
 
     unsigned int previousSegment = car.getCursor().segment;
 
+
+    float activeBoostMultiplier = 1.0f;
+    glm::vec3 speed = car.getSpeed();
+    bool hasBoost = false;
+
+    for (const auto& obstacle : state.obstacles) {
+        if (auto* booster = dynamic_cast<BoosterObstacle*>(obstacle.get())) {
+            if (booster->hasActiveBoost()) {
+                booster->applyActiveBoost(speed, dt);
+                activeBoostMultiplier = std::max(activeBoostMultiplier, 1.7f);
+                hasBoost = true;
+            }
+        }
+    }
+
+    if (hasBoost) {
+        car.setSpeed(speed);
+    }
+
     car.move(
-        controls, state.track, state.obstacles, dynParams.speedMultiplier
+        controls,
+        state.track,
+        state.obstacles,
+        dynParams.speedMultiplier * activeBoostMultiplier
     );
+
 
     if (controls.reset) {
         car.respawn(state.track);
+    }
+
+    if (is_playing) {
+        glm::vec3 speed = car.getSpeed();
+        bool boosted = false;
+        for (const auto& obstacle : state.obstacles) {
+            if (auto* booster = dynamic_cast<BoosterObstacle*>(obstacle.get())) {
+                if (booster->hasActiveBoost()) {
+                    booster->applyActiveBoost(speed, dt);
+                    boosted = true;
+                }
+            }
+        }
+        if (boosted) {
+            car.setSpeed(speed);
+        }
     }
 
     if (car.getCursor().segment != previousSegment &&

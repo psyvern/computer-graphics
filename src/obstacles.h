@@ -452,6 +452,168 @@ private:
     float restitution_;
 };
 
+
+class BoosterObstacle final : public Obstacle {
+public:
+    static inline const std::string kDefaultObjPath = "assets/booster.obj";
+    static inline const std::string kDefaultPngPath = "assets/booster.png";
+
+    BoosterObstacle(
+        const glm::vec3& groundPosition,
+        const glm::vec3& desiredSize,
+        const glm::quat& orientation,
+        float boostSpeed,
+        float boostDuration = 0.65f,
+        float accelRate = 14.0f,
+        std::string objPath = kDefaultObjPath,
+        std::string pngPath = kDefaultPngPath
+    )
+        : Obstacle(
+              nullptr,
+              ObstacleAssetSpec{
+                  .objPath = std::move(objPath),
+                  .pngPath = std::move(pngPath),
+                  .flipPngY = true,
+              }
+          ),
+          groundPosition_(groundPosition),
+          desiredSize_(desiredSize),
+          orientation_(orientation),
+          boostSpeed_(boostSpeed),
+          boostDuration_(std::max(0.05f, boostDuration)),
+          accelRate_(std::max(0.1f, accelRate)) {
+        rebuildColliderFromObj();
+    }
+
+    bool hasActiveBoost() const {
+        return remainingTime_ > 0.0f;
+    }
+
+    float activeBoostStrength() const {
+        return remainingTime_ > 0.0f ? boostSpeed_ : 0.0f;
+    }
+
+    glm::vec3 boostDirection() const {
+        const glm::vec3 rawDir = orientation_ * glm::vec3(0.0f, 0.0f, -1.0f);
+        const float rawLen2 = glm::dot(rawDir, rawDir);
+        return rawLen2 > 1e-8f
+                   ? (rawDir / std::sqrt(rawLen2))
+                   : glm::vec3(0.0f, 0.0f, -1.0f);
+    }
+
+    void applyActiveBoost(glm::vec3& speed, float dt) {
+        if (remainingTime_ <= 0.0f || dt <= 0.0f) {
+            return;
+        }
+
+        remainingTime_ = std::max(0.0f, remainingTime_ - dt);
+
+        const glm::vec3 boostDir = boostDirection();
+        const float currentSpeed = glm::length(speed);
+        const float targetSpeed = std::max(currentSpeed, boostTargetSpeed_);
+
+        const float speedAlpha = 1.0f - std::exp(-accelRate_ * dt);
+        const float nextSpeed = glm::mix(currentSpeed, targetSpeed, speedAlpha);
+
+        const glm::vec3 currentDir =
+            currentSpeed > 1e-4f ? (speed / currentSpeed) : boostDir;
+        const float dirAlpha = std::min(1.0f, 8.0f * dt);
+        glm::vec3 blendedDir = glm::mix(currentDir, boostDir, dirAlpha);
+        const float blendLen2 = glm::dot(blendedDir, blendedDir);
+        blendedDir =
+            blendLen2 > 1e-8f ? (blendedDir / std::sqrt(blendLen2)) : boostDir;
+
+        speed = blendedDir * nextSpeed;
+    }
+
+    void draw(
+        ShaderProgram& shader,
+        const glm::mat4& vp,
+        VBO& vbo,
+        Texture2D* overrideTexture = nullptr
+    ) const override {
+        Texture2D& tex = overrideTexture ? *overrideTexture : texture();
+        tex.bind();
+
+        const ObjBounds& bounds = objBounds();
+        const glm::vec3 meshScale = computeMeshScale(bounds);
+        const glm::vec3 meshOrigin = computeMeshOrigin(bounds, meshScale);
+
+        Transform transform{
+            .position = meshOrigin,
+            .scale = meshScale,
+            .rotation = orientation_,
+        };
+        shader.uniform("MVP", vp * transform.matrix());
+        mesh().draw(vbo);
+    }
+
+protected:
+    void onCollision(
+        const Collision<3>& /*hit*/,
+        CarCollisionContext& ctx
+    ) override {
+        const float currentSpeed = glm::length(ctx.speed);
+        boostTargetSpeed_ = std::max(currentSpeed + boostSpeed_, boostSpeed_);
+        remainingTime_ = boostDuration_;
+    }
+
+    void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) override {
+        rebuildColliderFromObj();
+    }
+
+private:
+    glm::vec3 computeMeshScale(const ObjBounds& bounds) const {
+        const glm::vec3 rawSize = bounds.size();
+        return glm::vec3(
+            desiredSize_.x > 1e-5f ? desiredSize_.x / rawSize.x : 1.0f,
+            desiredSize_.y > 1e-5f ? desiredSize_.y / rawSize.y : 1.0f,
+            desiredSize_.z > 1e-5f ? desiredSize_.z / rawSize.z : 1.0f
+        );
+    }
+
+    glm::vec3 computeMeshOrigin(
+        const ObjBounds& bounds,
+        const glm::vec3& meshScale
+    ) const {
+        const glm::vec3 localBaseAnchor(
+            bounds.center().x,
+            bounds.min.y,
+            bounds.center().z
+        );
+        return groundPosition_ - (orientation_ * (localBaseAnchor * meshScale));
+    }
+
+    void rebuildColliderFromObj() {
+        const ObjBounds& bounds = objBounds();
+        const glm::vec3 meshScale = computeMeshScale(bounds);
+        const glm::vec3 meshOrigin = computeMeshOrigin(bounds, meshScale);
+
+        glm::vec3 boxSize = bounds.size() * meshScale;
+        boxSize.y = std::max(boxSize.y, 1.0f);
+
+        const glm::vec3 worldBoxCenter =
+            meshOrigin + (orientation_ * (bounds.center() * meshScale)) +
+            (orientation_ * glm::vec3(0.0f, 0.5f * boxSize.y, 0.0f));
+
+        collider_ = std::make_shared<Box>(
+            worldBoxCenter,
+            boxSize,
+            orientation_,
+            0.0f
+        );
+    }
+
+    glm::vec3 groundPosition_;
+    glm::vec3 desiredSize_;
+    glm::quat orientation_;
+    float boostSpeed_;
+    float boostDuration_ = 0.65f;
+    float accelRate_ = 14.0f;
+    float remainingTime_ = 0.0f;
+    float boostTargetSpeed_ = 0.0f;
+};
+
 struct ObstacleBlueprint {
     float weight = 1.0f;
     float heightOffset = 0.0f;
