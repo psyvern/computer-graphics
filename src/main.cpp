@@ -466,7 +466,7 @@ int main() {
         },
     };
     state.car_mesh =
-        Mesh::read(path_utils::assetPath("assets/car.obj").string());
+        Mesh::read(path_utils::assetPath("assets/dominus.obj").string());
     state.wheel_mesh =
         Mesh::read(path_utils::assetPath("assets/wheel.obj").string());
     state.cube_mesh =
@@ -486,7 +486,7 @@ int main() {
         true
     );
     state.car_texture = Texture2D::read(
-        path_utils::assetPath("assets/car.png").string()
+        path_utils::assetPath("assets/dominus.png").string()
     );
     state.track_texture = Texture2D::read(
         path_utils::assetPath("assets/rainbow_road.png").string(), false
