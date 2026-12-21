@@ -262,7 +262,14 @@ protected:
         }
     }
 
-    virtual void onCollision(const Collision& hit, CarCollisionContext& ctx) = 0;
+    virtual void onCollision(
+        const Collision<3>& hit,
+        CarCollisionContext& ctx
+    ) {
+        ctx.position = hit.position;
+        ctx.speed = hit.speed;
+    }
+
     virtual void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) {}
 
     std::shared_ptr<Collider> collider_;
@@ -281,7 +288,6 @@ public:
         const glm::quat& orientation,
         float radius,
         float restitution,
-        float bounceBoost = 1.25f,
         std::string objPath = kDefaultObjPath,
         std::string pngPath = kDefaultPngPath
     )
@@ -293,11 +299,8 @@ public:
                   .flipPngY = true,
               }
           ),
-          position_(position),
-          orientation_(orientation),
-          radius_(radius),
-          restitution_(restitution),
-          bounceBoost_(bounceBoost) {
+          position_(position), orientation_(orientation), radius_(radius),
+          restitution_(restitution) {
         rebuildColliderFromObj();
     }
 
@@ -329,12 +332,7 @@ public:
         mesh().draw(vbo);
     }
 
-protected:
-    void onCollision(const Collision& hit, CarCollisionContext& ctx) override {
-        ctx.position += hit.position;
-        ctx.speed = (ctx.speed + hit.speed) * bounceBoost_;
-    }
-
+  protected:
     void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) override {
         rebuildColliderFromObj();
     }
@@ -352,7 +350,6 @@ private:
     glm::quat orientation_;
     float radius_;
     float restitution_;
-    float bounceBoost_;
 };
 
 class BarrierBoxObstacle final : public Obstacle {
@@ -365,7 +362,6 @@ public:
         const glm::vec3& desiredSize,
         const glm::quat& orientation,
         float restitution,
-        float speedDamping = 0.7f,
         std::string objPath = kDefaultObjPath,
         std::string pngPath = kDefaultPngPath
     )
@@ -377,11 +373,8 @@ public:
                   .flipPngY = true,
               }
           ),
-          groundPosition_(groundPosition),
-          desiredSize_(desiredSize),
-          orientation_(orientation),
-          restitution_(restitution),
-          speedDamping_(speedDamping) {
+          groundPosition_(groundPosition), desiredSize_(desiredSize),
+          orientation_(orientation), restitution_(restitution) {
         rebuildColliderFromObj();
     }
 
@@ -407,12 +400,7 @@ public:
         mesh().draw(vbo);
     }
 
-protected:
-    void onCollision(const Collision& hit, CarCollisionContext& ctx) override {
-        ctx.position += hit.position;
-        ctx.speed = (ctx.speed + hit.speed) * speedDamping_;
-    }
-
+  protected:
     void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) override {
         rebuildColliderFromObj();
     }
@@ -462,7 +450,6 @@ private:
     glm::vec3 desiredSize_;
     glm::quat orientation_;
     float restitution_;
-    float speedDamping_;
 };
 
 struct ObstacleBlueprint {

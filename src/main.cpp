@@ -289,40 +289,49 @@ int main() {
     const float obstacleSpacing = baseObstacleSpacing(Difficulty::Medium);
     const int initialTireWallCount = baseTireWallCount(Difficulty::Medium);
 
-    SegmentObstacleSpawner spawner(
+    SegmentObstacleSpawner spawner = {
         {
-            ObstacleBlueprint{
+            {
                 .weight = 1.0f,
                 .heightOffset = 0.25f,
                 .wallCount = initialTireWallCount,
                 .wallStep = 1.0f,
-                .create = [](const glm::vec3& pos, const glm::quat& rot) {
-                    return std::make_shared<BouncySphereObstacle>(
-                        pos, rot, 0.5f, 1.5f, 1.25f,
-                        "assets/tires_stack.obj",
-                        "assets/tires_stack.png"
-                    );
-                },
+                .create =
+                    [](auto pos, auto rot) {
+                        return std::make_shared<BouncySphereObstacle>(
+                            pos,
+                            rot,
+                            0.5f,
+                            1.5f,
+                            "assets/tires_stack.obj",
+                            "assets/tires_stack.png"
+                        );
+                    },
             },
-            ObstacleBlueprint{
+            {
                 .weight = 0.7f,
                 .heightOffset = 0.0f,
                 .wallCount = 1,
-                .create = [](const glm::vec3& pos, const glm::quat& rot) {
-                    return std::make_shared<BarrierBoxObstacle>(
-                        pos, glm::vec3(2.0f, 1.5f, 1.0f), 
-                        rot * glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0)), 0.25f, 0.7f,
-                        "assets/cross_block.obj",
-                        "assets/cross_block.png"
-                    );
-                },
+                .create =
+                    [](auto pos, auto rot) {
+                        return std::make_shared<BarrierBoxObstacle>(
+                            pos,
+                            glm::vec3(2.0f, 1.5f, 1.0f),
+                            rot * glm::angleAxis(
+                                      glm::radians(180.0f), glm::vec3(0, 1, 0)
+                                  ),
+                            0.25f,
+                            "assets/cross_block.obj",
+                            "assets/cross_block.png"
+                        );
+                    },
             },
         },
         obstacleSpacing,
         halfWidth,
         0.5f,
         0.20f
-    );
+    };
 
     std::vector<std::shared_ptr<Obstacle>> initialObstacles;
 
@@ -990,7 +999,7 @@ void update(GLFWwindow* window, GameState& state, float dt) {
     unsigned int previousSegment = car.getCursor().segment;
 
     car.move(
-        controls, state.track, dynParams.speedMultiplier
+        controls, state.track, state.obstacles, dynParams.speedMultiplier
     );
 
     if (controls.reset) {
@@ -1014,32 +1023,12 @@ void update(GLFWwindow* window, GameState& state, float dt) {
 
     const float carDistance = state.track.distanceAt(car.getCursor());
 
-    /* Delete obstacles tha are outside the rendering range (won't appear again when driving backwards) */
-    std::erase_if(state.obstacles, [&](const std::shared_ptr<Obstacle>& obstacle) {
-        return obstacle->getTrackDistance() < carDistance - OBSTACLE_RENDER_RANGE;
+    // Delete obstacles that are outside the rendering range (won't appear again
+    // when driving backwards)
+    std::erase_if(state.obstacles, [&](auto obstacle) {
+        return obstacle->getTrackDistance() <
+               carDistance - OBSTACLE_RENDER_RANGE;
     });
-
-    vec3 carPos = car.getPosition();
-    vec3 carSpeed = car.getSpeed();
-
-    for (auto& obstacle : state.obstacles) {
-        /* Skip collision checks for obstacles that are too far away */
-        if (std::abs(obstacle->getTrackDistance() - carDistance) > OBSTACLE_COLLISION_RANGE)
-            continue;
-
-        bool hit = false;
-        CarCollisionContext ctx{
-            .position = carPos,
-            .speed = carSpeed,
-            .orientation = car.getOrientation(),
-            .radius = car.getScale().x * CAR_SIZE,
-            .collided = hit,
-        };
-        obstacle->checkAndHandleCollision(ctx);
-    }
-
-    car.setPosition(carPos);
-    car.setSpeed(carSpeed);
 
     state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
     camera.update(car, state.road);

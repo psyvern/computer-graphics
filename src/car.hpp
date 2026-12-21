@@ -1,6 +1,7 @@
 #pragma once
 
 #include "controls.hpp"
+#include "obstacles.h"
 #include "track.h"
 #include "types.h"
 
@@ -70,7 +71,12 @@ public:
 
     glm::vec3 front();
     float yaw();
-    void move(Controls controls, const Track& track, float speed_multiplier);
+    void move(
+        Controls controls,
+        const Track& track,
+        const std::vector<std::shared_ptr<Obstacle>>& obstacles,
+        float speed_multiplier
+    );
     void respawn(const Track& track);
 
     void loadParams(const std::string& path);

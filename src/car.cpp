@@ -1,4 +1,5 @@
 #include "car.hpp"
+#include "constants.hpp"
 
 #include <cmath>
 #include <glm/glm.hpp>
@@ -46,6 +47,7 @@ float Car::yaw() {
 void Car::move(
     Controls controls,
     const Track& track,
+    const std::vector<std::shared_ptr<Obstacle>>& obstacles,
     float speed_multiplier = 1.5f
 ) {
     auto is_turning = controls.horizontal != 0.0f;
@@ -140,6 +142,39 @@ void Car::move(
     orientation = offsetOrientation(orientation, glm::vec3(0, 1, 0), yaw);
     orientation = offsetOrientation(orientation, glm::vec3(1, 0, 0), pitch);
     orientation = offsetOrientation(orientation, glm::vec3(0, 0, 1), roll);
+
+    auto cumulative_position = glm::vec3(0);
+    auto cumulative_speed = glm::vec3(0);
+
+    const float carDistance = track.distanceAt(track_cursor);
+
+    for (auto& obstacle : obstacles) {
+        // Skip collision checks for obstacles that are too far away
+        if (std::abs(obstacle->getTrackDistance() - carDistance) >
+            OBSTACLE_COLLISION_RANGE)
+            continue;
+
+        auto carPos = position;
+        auto carSpeed = speed;
+        bool hit = false;
+
+        CarCollisionContext ctx{
+            .position = carPos,
+            .speed = carSpeed,
+            .orientation = orientation,
+            .radius = scale.x * CAR_SIZE,
+            .collided = hit,
+        };
+        obstacle->checkAndHandleCollision(ctx);
+
+        if (hit) {
+            cumulative_position += carPos - position;
+            cumulative_speed += carSpeed - speed;
+        }
+    }
+
+    position += cumulative_position;
+    speed += cumulative_speed;
 
     position += speed;
 

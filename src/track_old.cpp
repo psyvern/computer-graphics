@@ -1,7 +1,7 @@
 #pragma once
 
 #include "bezier.cpp"
-#include "glm_format.cpp"
+#include "glm_ext.hpp"
 #include <glm/glm.hpp>
 #include <glm/gtx/quaternion.hpp>
 #include <print>
