@@ -1,3 +1,4 @@
+#include "audio.hpp"
 #include "constants.hpp"
 #include "mesh.hpp"
 #include "transform.hpp"
@@ -274,6 +275,8 @@ float get_scale() {
 }
 
 int main() {
+    audio_init();
+
     auto profile = TrackProfile::fromFile(
         path_utils::assetPath("assets/profile.txt").string(), 16
     );
