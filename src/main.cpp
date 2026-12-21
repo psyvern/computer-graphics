@@ -192,6 +192,7 @@ class GameState {
     Texture2D rainbow_texture = Texture2D::empty();
     Texture2D car_texture = Texture2D::empty();
     Texture2D track_texture = Texture2D::empty();
+    Texture2D tire_texture = Texture2D::empty();
 
     GuiRenderer renderer;
 
@@ -468,11 +469,12 @@ int main() {
     state.car_mesh =
         Mesh::read(path_utils::assetPath("assets/dominus.obj").string());
     state.wheel_mesh =
-        Mesh::read(path_utils::assetPath("assets/wheel.obj").string());
+        Mesh::read(path_utils::assetPath("assets/simple_tire.obj").string());
     state.cube_mesh =
         Mesh::read(path_utils::assetPath("assets/cube.obj").string());
     state.sphere_mesh =
         Mesh::read(path_utils::assetPath("assets/sphere.obj").string());
+    
 
     state.rainbow_texture = Texture2D::from_fn(
         9,
@@ -490,6 +492,9 @@ int main() {
     );
     state.track_texture = Texture2D::read(
         path_utils::assetPath("assets/rainbow_road.png").string(), false
+    );
+    state.tire_texture = Texture2D::read(
+        path_utils::assetPath("assets/simple_tire.png").string()
     );
     state.renderer.white_texture =
         Texture2D::create(1, 1, assets::texture::WHITE);
@@ -886,6 +891,8 @@ void render(GameState* state) {
     state->pbrVAO.bind();
     state->car_mesh.draw(state->pbrVBO);
 
+    state->tire_texture.bind();
+
     std::vector<vec2> wheel_positions = {
         vec2(-1, -1),
         vec2(1, -1),
@@ -897,7 +904,7 @@ void render(GameState* state) {
         auto is_front = i < 2;
         auto pos = wheel_positions[i];
         auto wheel = Transform{
-            .position = vec3((0.9 + is_front * 0.1) * pos.x, 0, 1.2 * pos.y),
+            .position = vec3((1.25f + is_front * 0.1f) * pos.x, 0, 1.7 * pos.y + 0.4),
             .rotation = vec3(
                 0, -glm::radians(car.getWheelDirection() * is_front * 30.0f), 0
             ),
