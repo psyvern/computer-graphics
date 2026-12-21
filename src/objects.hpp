@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include "types.h"
 #include <GL/glew.h>
 #include <glm/common.hpp>

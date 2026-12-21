@@ -1,12 +1,15 @@
 #pragma once
 
 #include "types.h"
+#include <format>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vector_relational.hpp>
 
+namespace std {
+
 template <glm::length_t L, typename T, glm::qualifier Q>
-struct std::formatter<glm::vec<L, T, Q>> : std::formatter<T> {
+struct formatter<glm::vec<L, T, Q>> : formatter<T> {
     template <typename FormatContext>
     auto format(const glm::vec<L, T, Q>& v, FormatContext& ctx) const {
         auto out = ctx.out();
@@ -17,7 +20,7 @@ struct std::formatter<glm::vec<L, T, Q>> : std::formatter<T> {
                 *out++ = ' ';
             }
             ctx.advance_to(out);
-            out = std::formatter<T>::format(v[i], ctx);
+            out = formatter<T>::format(v[i], ctx);
         }
         *out++ = ')';
         return out;
@@ -25,7 +28,7 @@ struct std::formatter<glm::vec<L, T, Q>> : std::formatter<T> {
 };
 
 template <typename T, glm::qualifier Q>
-struct std::formatter<glm::qua<T, Q>> : std::formatter<T> {
+struct formatter<glm::qua<T, Q>> : formatter<T> {
     template <typename FormatContext>
     auto format(const glm::qua<T, Q>& v, FormatContext& ctx) const {
         auto out = ctx.out();
@@ -36,12 +39,14 @@ struct std::formatter<glm::qua<T, Q>> : std::formatter<T> {
                 *out++ = ' ';
             }
             ctx.advance_to(out);
-            out = std::formatter<T>::format(v[i], ctx);
+            out = formatter<T>::format(v[i], ctx);
         }
         *out++ = ')';
         return out;
     }
 };
+
+} // namespace std
 
 template <glm::length_t L, typename T, glm::qualifier Q>
 glm::vec<L, T, Q> min_length(glm::vec<L, T, Q> v, T min) {
