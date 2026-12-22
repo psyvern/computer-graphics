@@ -211,7 +211,7 @@ public:
         onAssetsChanged(assets_);
     }
 
-    bool checkAndHandleCollision(CarCollisionContext& ctx) {
+    virtual bool checkAndHandleCollision(CarCollisionContext& ctx) {
         if (!collider_) {
             return false;
         }
@@ -308,6 +308,13 @@ public:
         rebuildColliderFromObj();
     }
 
+    bool checkAndHandleCollision(CarCollisionContext& ctx) override {
+        bounce_time = std::max(bounce_time - 1, 0);
+        if (lastCollision_) bounce_time = 30;
+        
+        return this->Obstacle::checkAndHandleCollision(ctx);
+    }
+
     void draw(
         ShaderProgram& shader,
         const glm::mat4& vp,
@@ -320,7 +327,8 @@ public:
         const ObjBounds& bounds = objBounds();
         const float maxExtent = std::max(bounds.maxExtent(), 1e-5f);
         // Met la plus grande dimension du .obj à un diamètre de 2 * radius_
-        const float meshScale = (2.0f * radius_) / maxExtent;
+        const float meshScale = (2.0f * radius_) / maxExtent
+            * (pow((f32) bounce_time / 30, 2) * 0.5f + 1.0f);
 
         const glm::vec3 worldCenter =
             position_ + (bounds.center() * meshScale);
@@ -360,6 +368,7 @@ private:
     glm::quat orientation_;
     float radius_;
     float restitution_;
+    int bounce_time = 0;
 };
 
 class BarrierBoxObstacle final : public Obstacle {
