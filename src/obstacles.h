@@ -244,6 +244,10 @@ public:
         Texture2D* overrideTexture = nullptr
     ) const = 0;
 
+    virtual AudioBuffer const& get_sound(const AudioManagerBuffers& buffers) {
+        return buffers.bumper;
+    }
+
     void setTrackDistance(float distance) { trackDistance_ = distance; }
     float getTrackDistance() const { return trackDistance_; }
 
@@ -566,7 +570,11 @@ public:
         mesh().draw(vbo);
     }
 
-protected:
+    AudioBuffer const& get_sound(const AudioManagerBuffers& buffers) override {
+        return buffers.boost;
+    }
+
+  protected:
     void onCollision(
         const Collision<3>& /*hit*/,
         CarCollisionContext& ctx

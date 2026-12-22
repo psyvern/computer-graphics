@@ -168,7 +168,7 @@ void AudioBuffer::data(WAV& wav) {
     );
 }
 
-u32 AudioBuffer::handle() { return id; }
+u32 AudioBuffer::handle() const { return id; }
 
 AudioSource::AudioSource(u32 id) : id(id) {}
 AudioSource::~AudioSource() {
@@ -214,18 +214,36 @@ void AudioSource::speed(glm::vec3 value) {
     alSource3f(id, AL_VELOCITY, value.x, value.y, value.z);
 }
 
-void AudioSource::buffer(AudioBuffer& value) {
+void AudioSource::buffer(AudioBuffer const& value) {
     alSourcei(id, AL_BUFFER, value.handle());
 }
 
 void AudioSource::play() { alSourcePlay(id); }
+
+void AudioSource::play(AudioBuffer const& sound, f32 volume) {
+    stop();
+    buffer(sound);
+    gain(volume * sound.volume);
+    play();
+}
 void AudioSource::pause() { alSourcePause(id); }
 void AudioSource::stop() { alSourceStop(id); }
 
 AudioSourceState AudioSource::state() {
     i32 result;
     alGetSourcei(id, AL_SOURCE_STATE, &result);
-    return (AudioSourceState) result;
+    switch (result) {
+    case AL_INITIAL:
+        return AudioSourceState::INITIAL;
+    case AL_PLAYING:
+        return AudioSourceState::PLAYING;
+    case AL_PAUSED:
+        return AudioSourceState::PAUSED;
+    case AL_STOPPED:
+        return AudioSourceState::STOPPED;
+    default:
+        std::unreachable();
+    }
 }
 
 ALCcontext* init_context(ALCdevice* device) {

@@ -128,9 +128,7 @@ void Car::move(
             speed += this->orientation * glm::vec3(0.0f, 1.0f, 0.0f) * 0.25f;
             on_floor = false;
 
-            audio.sources.other.stop();
-            audio.sources.other.buffer(audio.buffers.jump);
-            audio.sources.other.play();
+            audio.sources.other.play(audio.buffers.jump);
         } else {
             auto right = glm::cross(front, { 0, 1, 0 });
 
@@ -196,9 +194,9 @@ void Car::move(
             cumulative_position += carPos - position;
             cumulative_speed += carSpeed - speed;
 
-            audio.sources.other.stop();
-            audio.sources.other.buffer(audio.buffers.bumper);
-            audio.sources.other.play();
+            if (audio.sources.other.state() != AudioSourceState::PLAYING) {
+                audio.sources.other.play(obstacle->get_sound(audio.buffers));
+            }
         }
     }
 

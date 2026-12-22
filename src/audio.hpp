@@ -23,6 +23,8 @@ class AudioBuffer {
     AudioBuffer(u32 id);
 
   public:
+    f32 volume = 1;
+
     AudioBuffer() = delete;
     ~AudioBuffer();
 
@@ -37,7 +39,7 @@ class AudioBuffer {
 
     void data(WAV& wav);
 
-    u32 handle();
+    u32 handle() const;
 };
 
 enum class AudioSourceState {
@@ -70,9 +72,10 @@ class AudioSource {
     void loop(bool value);
     void position(glm::vec3 value);
     void speed(glm::vec3 value);
-    void buffer(AudioBuffer& value);
+    void buffer(AudioBuffer const& value);
 
     void play();
+    void play(AudioBuffer const& sound, f32 volume = 1);
     void pause();
     void stop();
 
