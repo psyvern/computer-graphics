@@ -3,6 +3,7 @@
 #include "path_utils.hpp"
 #include "types.h"
 
+#include <array>
 #include <functional>
 #include <GL/glew.h>
 #include <glm/common.hpp>

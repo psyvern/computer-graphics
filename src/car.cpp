@@ -3,6 +3,7 @@
 #include "constants.hpp"
 
 #include <cmath>
+#include <numbers>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <rfl.hpp>

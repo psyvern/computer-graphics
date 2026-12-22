@@ -23,8 +23,75 @@ if (CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
 	message(FATAL_ERROR "Please select another Build Directory")
 endif()
 
-set(REFLECTCPP_YAML ON)
-add_subdirectory(reflect-cpp)
+if (EXISTS "${CMAKE_SOURCE_DIR}/reflect-cpp/CMakeLists.txt")
+	set(REFLECTCPP_YAML ON)
+	add_subdirectory(reflect-cpp)
+else()
+	find_package(reflectcpp CONFIG REQUIRED)
+	if (MSVC)
+		get_target_property(REFLECTCPP_INCLUDE_DIRS reflectcpp::reflectcpp INTERFACE_INCLUDE_DIRECTORIES)
+		foreach(REFLECTCPP_INCLUDE_DIR IN LISTS REFLECTCPP_INCLUDE_DIRS)
+			if (EXISTS "${REFLECTCPP_INCLUDE_DIR}/rfl/view_t.hpp")
+				break()
+			endif()
+			unset(REFLECTCPP_INCLUDE_DIR)
+		endforeach()
+		if (NOT REFLECTCPP_INCLUDE_DIR AND VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
+			set(REFLECTCPP_INCLUDE_DIR "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include")
+		endif()
+
+		if (NOT EXISTS "${REFLECTCPP_INCLUDE_DIR}/rfl/view_t.hpp")
+			message(FATAL_ERROR "Could not locate the vcpkg reflect-cpp headers for the MSVC workaround.")
+		endif()
+
+		message(STATUS "Applying the MSVC reflect-cpp compatibility workaround.")
+		function(patch_reflectcpp_header relative_path old_text new_text)
+			set(header_path "${REFLECTCPP_INCLUDE_DIR}/${relative_path}")
+			file(READ "${header_path}" header_contents)
+			string(FIND "${header_contents}" "${new_text}" new_position)
+			if (new_position EQUAL -1)
+				string(FIND "${header_contents}" "${old_text}" old_position)
+				if (NOT old_position EQUAL -1)
+					string(REPLACE "${old_text}" "${new_text}" header_contents "${header_contents}")
+					file(WRITE "${header_path}" "${header_contents}")
+				endif()
+			endif()
+		endfunction()
+
+		# MSVC 14.52 rejects this pattern when the template return type is deduced.
+		patch_reflectcpp_header(
+			"rfl/view_t.hpp"
+			"using view_t =
+    std::invoke_result_t<decltype(Processors<Ps...>::template process<
+                                  T, internal::ptr_named_tuple_t<T>>),
+                         internal::ptr_named_tuple_t<T>>;"
+			"using view_t = decltype(Processors<Ps...>::template process<
+                          T, internal::ptr_named_tuple_t<T>>(
+    std::declval<internal::ptr_named_tuple_t<T>>()));"
+		)
+		patch_reflectcpp_header(
+			"rfl/internal/processed_t.hpp"
+			"  using type = typename remove_ptrs_nt<
+      std::invoke_result_t<decltype(Processors<Ps...>::template process<
+                                    StructType, PtrNamedTupleType>),
+                           PtrNamedTupleType>>::NamedTupleType;"
+			"  using type = typename remove_ptrs_nt<decltype(Processors<Ps...>::template process<
+      StructType, PtrNamedTupleType>(std::declval<PtrNamedTupleType>()))>::NamedTupleType;"
+		)
+		patch_reflectcpp_header(
+			"rfl/view_t.hpp"
+			"#include <type_traits>"
+			"#include <type_traits>
+#include <utility>"
+		)
+		patch_reflectcpp_header(
+			"rfl/internal/processed_t.hpp"
+			"#include <type_traits>"
+			"#include <type_traits>
+#include <utility>"
+		)
+	endif()
+endif()
 
 add_custom_target(copy_assets ALL
 	COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -33,10 +100,15 @@ add_custom_target(copy_assets ALL
 	VERBATIM
 )
 
+set(AUDIO_HEADER "${CMAKE_CURRENT_BINARY_DIR}/audio1.hpp")
+file(GLOB SOUND_ASSETS CONFIGURE_DEPENDS
+	"${CMAKE_SOURCE_DIR}/assets/sounds/*.wav"
+	"${CMAKE_SOURCE_DIR}/assets/sounds/sounds.toml"
+)
 add_custom_command(
-	OUTPUT audio1.hpp
-	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:main>/audio1.hpp"
-	DEPENDS build.py assets
+	OUTPUT "${AUDIO_HEADER}"
+	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${AUDIO_HEADER}"
+	DEPENDS "${CMAKE_SOURCE_DIR}/build.py" ${SOUND_ASSETS}
 )
 
 add_executable(main
@@ -50,9 +122,12 @@ add_executable(main
 	src/mesh.cpp
 	src/lighting.cpp
 	src/objects.cpp
-	audio1.hpp
+	"${AUDIO_HEADER}"
 )
-target_include_directories(main PRIVATE "${STB_INCLUDE_DIR}")
+target_include_directories(main PRIVATE
+	"${STB_INCLUDE_DIR}"
+	"${CMAKE_CURRENT_BINARY_DIR}"
+)
 
 target_compile_definitions(main PRIVATE
 	GLM_ENABLE_EXPERIMENTAL
@@ -71,3 +146,12 @@ target_link_libraries(main
 		assimp::assimp
 		reflectcpp::reflectcpp
 )
+
+if (WIN32)
+	add_custom_command(TARGET main POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			$<TARGET_RUNTIME_DLLS:main>
+			$<TARGET_FILE_DIR:main>
+		COMMAND_EXPAND_LISTS
+	)
+endif()

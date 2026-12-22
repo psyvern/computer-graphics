@@ -5,7 +5,13 @@
     "glew",
     "glfw3",
     "glm",
+    "openal-soft",
     "yaml-cpp",
-    "reflectcpp"
+    {
+      "name": "reflectcpp",
+      "features": [
+        "yaml"
+      ]
+    }
   ]
 }

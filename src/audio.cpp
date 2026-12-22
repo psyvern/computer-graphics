@@ -2,6 +2,7 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/alext.h>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <fstream>

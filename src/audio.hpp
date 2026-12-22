@@ -82,7 +82,12 @@ class AudioSource {
     AudioSourceState state();
 };
 
+#ifdef _WIN32
+#include "audio1.hpp"
+#elif defined(__linux__)
+#include "path_utils.hpp"
 #include "../build/audio1.hpp"
+#endif
 
 struct AudioManagerSources {
     AudioSource car = AudioSource::empty();

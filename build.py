@@ -19,7 +19,7 @@ output_text = f"""struct AudioManagerBuffers {{
 
   private:
     AudioManagerBuffers():
-        {",\n        ".join(f'{x}(AudioBuffer::load("assets/sounds/{x}.wav"))' for x in sounds)}
+        {",\n        ".join(f'{x}(AudioBuffer::load(path_utils::assetPath("assets/sounds/{x}.wav")))' for x in sounds)}
     {{
         {"\n        ".join(f"{x}.volume = {config[x]};" for x in config if (x in config))}
     }}
