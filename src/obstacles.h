@@ -328,7 +328,13 @@ public:
             .scale = glm::vec3(meshScale),
             .rotation = orientation_
         };
-        shader.uniform("MVP", vp * transform.matrix());
+        const glm::mat4 model = transform.matrix();
+        shader.uniform("viewProj", vp);
+        shader.uniform("model", model);
+        shader.uniform(
+            "normalMatrix",
+            glm::transpose(glm::inverse(glm::mat3(model)))
+        );
         mesh().draw(vbo);
     }
 
@@ -396,7 +402,13 @@ public:
             .scale = meshScale,
             .rotation = orientation_,
         };
-        shader.uniform("MVP", vp * transform.matrix());
+        const glm::mat4 model = transform.matrix();
+        shader.uniform("viewProj", vp);
+        shader.uniform("model", model);
+        shader.uniform(
+            "normalMatrix",
+            glm::transpose(glm::inverse(glm::mat3(model)))
+        );
         mesh().draw(vbo);
     }
 

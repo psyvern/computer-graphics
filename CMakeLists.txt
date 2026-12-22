@@ -33,6 +33,7 @@ add_executable(main
 	src/controls.cpp
 	src/main.cpp
 	src/mesh.cpp
+	src/lighting.cpp
 	src/objects.cpp
 )
 target_include_directories(main PRIVATE "${STB_INCLUDE_DIR}")

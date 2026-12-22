@@ -35,4 +35,6 @@ public:
     void setRotation(glm::vec3 rot);
 
     void loadParams(const std::string& path);
+
+    const glm::vec3& getPosition() const { return position; }
 };

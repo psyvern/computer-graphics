@@ -16,6 +16,7 @@
 #include "font.cpp"
 
 #include "gui.hpp"
+#include "lighting.hpp"
 #include "objects.hpp"
 #include "obstacles.h"
 #include "path_utils.hpp"
@@ -136,8 +137,6 @@ struct DynamicDifficultyParams {
 DynamicDifficultyParams computeDynamicDifficulty(Difficulty d, float activePlayTime) {
     const float t = std::max(0.0f, activePlayTime);
 
-    const float speedMultiplier = baseSpeedMultiplier(d) + t * 0.025f;
-
     constexpr float minSpacing = 16.0f;
     const float startSpacing = baseObstacleSpacing(d);
     const float obstacleSpacing = std::max(minSpacing, startSpacing - t * 0.45f);
@@ -147,7 +146,7 @@ DynamicDifficultyParams computeDynamicDifficulty(Difficulty d, float activePlayT
         std::clamp(baseTireWallCount(d) + bonusWalls, 1, MAX_TIRE_WALL_COUNT);
 
     return DynamicDifficultyParams{
-        .speedMultiplier = speedMultiplier,
+        .speedMultiplier = baseSpeedMultiplier(d),
         .obstacleSpacing = obstacleSpacing,
         .tireWallCount = tireWallCount,
     };
@@ -185,7 +184,6 @@ class GameState {
     bool in_title_menu = true;
     bool in_pause_menu = false;
 
-    ShaderProgram pbrShaderProgram;
     ShaderProgram shaderProgramOrange;
     ShaderProgram shaderProgramYellow;
 
@@ -209,11 +207,11 @@ class GameState {
     SegmentObstacleSpawner obstacleSpawner{ {}, 0.0f, 1.0f };
 
     VAO VAOs[2] = { VAO::empty(), VAO::empty() };
-    VAO pbrVAO = VAO::empty();
+    VAO meshVAO = VAO::empty();
 
     VBO VBO0 = VBO::empty();
     VBO VBO1 = VBO::empty();
-    VBO pbrVBO = VBO::empty();
+    VBO meshVBO = VBO::empty();
 
     // The inputs of the last frame
     Controls controls;
@@ -221,6 +219,9 @@ class GameState {
     std::vector<Particle> particles;
     TrackGenerator gen;
     Difficulty difficulty = Difficulty::Medium;
+
+    ShaderProgram litShaderProgram = ShaderProgram::empty();
+    Lighting lighting = Lighting();
 };
 
 void applyDifficultyToSpawner(GameState& state, const DynamicDifficultyParams& params) {
@@ -400,11 +401,11 @@ int main() {
         vertexShaderString.c_str(), vertexShaderString.size()
     );
 
-    std::string vertexPbrShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/vertex_pbr.glsl")
+    std::string vertexLitShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/vertex_lit.glsl")
     );
-    auto vertexPbrShader = Shader::vertex(
-        vertexPbrShaderString.c_str(), vertexPbrShaderString.size()
+    auto vertexLitShader = Shader::vertex(
+        vertexLitShaderString.c_str(), vertexLitShaderString.size()
     );
 
     std::string fragmentShaderString = path_utils::loadTextFile(
@@ -421,11 +422,11 @@ int main() {
         fragment1ShaderString.c_str(), fragment1ShaderString.size()
     );
 
-    std::string fragmentPbrShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment_pbr.glsl")
+    std::string fragmentLitShaderString = path_utils::loadTextFile(
+        path_utils::assetPath("assets/fragment_lit.glsl")
     );
-    auto fragmentPbrShader = Shader::fragment(
-        fragmentPbrShaderString.c_str(), fragmentPbrShaderString.size()
+    auto fragmentLitShader = Shader::vertex(
+        fragmentLitShaderString.c_str(), fragmentLitShaderString.size()
     );
 
     std::string vertexGuiShaderString = path_utils::loadTextFile(
@@ -443,8 +444,6 @@ int main() {
     );
 
     GameState state = {
-        .pbrShaderProgram =
-            ShaderProgram::create({ &vertexPbrShader, &fragmentPbrShader }),
         .shaderProgramOrange =
             ShaderProgram::create({ &vertexShader, &fragmentShader }),
         .shaderProgramYellow =
@@ -465,6 +464,9 @@ int main() {
             },
         },
     };
+
+    state.litShaderProgram = ShaderProgram::loadProgram("assets/vertex_lit.glsl", "assets/fragment_lit.glsl");
+
     state.car_mesh =
         Mesh::read(path_utils::assetPath("assets/car.obj").string());
     state.wheel_mesh =
@@ -544,13 +546,13 @@ int main() {
     }
     );
 
-    state.pbrVAO = VAO::gen();
-    state.pbrVAO.bind();
-    state.pbrVAO.enableAttributeArray(0);
-    state.pbrVAO.enableAttributeArray(1);
-    state.pbrVAO.enableAttributeArray(2);
-    state.pbrVAO.enableAttributeArray(3);
-    state.pbrVBO = VBO::create(
+    state.meshVAO = VAO::gen();
+    state.meshVAO.bind();
+    state.meshVAO.enableAttributeArray(0);
+    state.meshVAO.enableAttributeArray(1);
+    state.meshVAO.enableAttributeArray(2);
+    state.meshVAO.enableAttributeArray(3);
+    state.meshVBO = VBO::create(
         {
             { GL_FLOAT, 3 },
             { GL_FLOAT, 3 },
@@ -876,15 +878,26 @@ void render(GameState* state) {
         car.getOrientation(),
     };
 
+    auto& lit = state->litShaderProgram;
+    state->lighting.update(car, state->road);
+
+    lit.use();
+
+    lit.uniform("diffuse_texture", 0);
+    lit.uniform("viewProj", projection * view);
+    lit.uniform("viewPosition", camera.getPosition());
+    lit.uniform("emissive", vec3(0.0f));
+
+    state->lighting.upload(lit);
+
     state->car_texture.bind();
+    state->meshVAO.bind();
 
-    state->pbrShaderProgram.use();
-    state->pbrShaderProgram.uniform(
-        "MVP", projection * view * transform.matrix()
-    );
+    const glm::mat4 carModel = transform.matrix();
 
-    state->pbrVAO.bind();
-    state->car_mesh.draw(state->pbrVBO);
+    state->lighting.uploadMaterial(state->litShaderProgram, materials::CAR);
+    state->lighting.setModel(state->litShaderProgram, carModel);
+    state->car_mesh.draw(state->meshVBO);
 
     std::vector<vec2> wheel_positions = {
         vec2(-1, -1),
@@ -904,15 +917,15 @@ void render(GameState* state) {
             .parent = &transform,
         };
 
-        state->pbrShaderProgram.uniform(
-            "MVP", projection * view * wheel.matrix()
-        );
-        state->wheel_mesh.draw(state->pbrVBO);
+        state->lighting.uploadMaterial(state->litShaderProgram, materials::CAR);
+        state->lighting.setModel(state->litShaderProgram, wheel.matrix());
+        state->wheel_mesh.draw(state->meshVBO);
     }
 
     const glm::mat4 vp = projection * view;
     const float carDistance = state->track.distanceAt(car.getCursor());
 
+    state->meshVAO.bind();
     for (const auto& obstacle : state->obstacles) {
         if (std::abs(obstacle->getTrackDistance() - carDistance) > OBSTACLE_RENDER_RANGE) continue;
 
@@ -920,16 +933,17 @@ void render(GameState* state) {
             obstacle->hasCollided() ? &state->rainbow_texture : nullptr;
 
         obstacle->draw(
-            state->pbrShaderProgram,
+            state->litShaderProgram,
             vp,
-            state->pbrVBO,
+            state->meshVBO,
             collisionTex
         );
     }
 
     state->track_texture.bind();
-    state->pbrShaderProgram.uniform("MVP", projection * view);
-    state->pbrVBO.data(state->track_data, GL_STATIC_DRAW);
+    state->lighting.uploadMaterial(state->litShaderProgram, materials::ROAD);
+    state->lighting.setModel(state->litShaderProgram, glm::mat4(1.0f));
+    state->meshVBO.data(state->track_data, GL_STATIC_DRAW);
 
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);

@@ -1,12 +1,16 @@
 #pragma once
 
-#include <functional>
+#include "path_utils.hpp"
 #include "types.h"
+
+#include <functional>
 #include <GL/glew.h>
 #include <glm/common.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <print>
 #include <vector>
+#include <functional>
+#include <print>
 
 #define DELETE_FUNCS(name, function, friendly)                                 \
   private:                                                                     \
@@ -178,12 +182,22 @@ class ShaderProgram {
 
     void use() { glUseProgram(id); }
 
-    void uniform(const char* name, glm::vec3 data, bool transpose = false) {
+    void uniform(const char* name, int data) {
+        u32 location = glGetUniformLocation(id, name);
+        glProgramUniform1i(id, location, data);
+    }
+
+    void uniform(const char* name, float data) {
+        u32 location = glGetUniformLocation(id, name);
+        glProgramUniform1f(id, location, data);
+    }
+
+    void uniform(const char* name, glm::vec3 data) {
         u32 location = glGetUniformLocation(id, name);
         glProgramUniform3f(id, location, data.x, data.y, data.z);
     }
 
-    void uniform(const char* name, glm::vec4 data, bool transpose = false) {
+    void uniform(const char* name, glm::vec4 data) {
         u32 location = glGetUniformLocation(id, name);
         glProgramUniform4f(id, location, data.x, data.y, data.z, data.w);
     }
@@ -200,6 +214,15 @@ class ShaderProgram {
         glProgramUniformMatrix4fv(
             id, location, 1, transpose, glm::value_ptr(data)
         );
+    }
+
+    static ShaderProgram loadProgram(const char* vs, const char* fs) {
+        std::string v = path_utils::loadTextFile(path_utils::assetPath(vs));
+        std::string f = path_utils::loadTextFile(path_utils::assetPath(fs));
+
+        auto vertex = Shader::vertex(v.c_str(), v.size());
+        auto fragment = Shader::fragment(f.c_str(), f.size());
+        return ShaderProgram::create({ &vertex, &fragment });
     }
 
     DELETE_FUNCS(ShaderProgram, glDeleteProgram, "program")
