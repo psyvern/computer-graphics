@@ -124,9 +124,7 @@ float baseSpeedMultiplier(Difficulty d) {
     return 1.5f;
 }
 
-float difficultySpeedMultiplier(Difficulty d) {
-    return baseSpeedMultiplier(d);
-}
+float difficultySpeedMultiplier(Difficulty d) { return baseSpeedMultiplier(d); }
 
 struct DynamicDifficultyParams {
     float speedMultiplier = 1.0f;
@@ -134,14 +132,18 @@ struct DynamicDifficultyParams {
     int tireWallCount = 3;
 };
 
-DynamicDifficultyParams computeDynamicDifficulty(Difficulty d, float activePlayTime) {
+DynamicDifficultyParams computeDynamicDifficulty(
+    Difficulty d,
+    float activePlayTime
+) {
     const float t = std::max(0.0f, activePlayTime);
 
     const float speedMultiplier = baseSpeedMultiplier(d) + t * 0.025f;
 
     constexpr float minSpacing = 16.0f;
     const float startSpacing = baseObstacleSpacing(d);
-    const float obstacleSpacing = std::max(minSpacing, startSpacing - t * 0.45f);
+    const float obstacleSpacing =
+        std::max(minSpacing, startSpacing - t * 0.45f);
 
     const int bonusWalls = static_cast<int>(t / 20.0f);
     const int tireWallCount =
@@ -159,7 +161,8 @@ std::string formatChrono(float seconds) {
     const int totalSeconds = static_cast<int>(clamped);
     const int minutes = totalSeconds / 60;
     const int secs = totalSeconds % 60;
-    const int centiseconds = static_cast<int>((clamped - static_cast<float>(totalSeconds)) * 100.0f);
+    const int centiseconds =
+        static_cast<int>((clamped - static_cast<float>(totalSeconds)) * 100.0f);
     return std::format("{:02d}:{:02d}.{:02d}", minutes, secs, centiseconds);
 }
 
@@ -222,14 +225,22 @@ class GameState {
     std::vector<Particle> particles;
     TrackGenerator gen;
     Difficulty difficulty = Difficulty::Medium;
+
+    AudioManager audio;
 };
 
-void applyDifficultyToSpawner(GameState& state, const DynamicDifficultyParams& params) {
+void applyDifficultyToSpawner(
+    GameState& state,
+    const DynamicDifficultyParams& params
+) {
     state.obstacleSpawner.setSpacing(params.obstacleSpacing);
     state.obstacleSpawner.setTireWallCount(params.tireWallCount);
 }
 
-void resetRunWithSelectedDifficulty(GameState& state, const TrackProfile& profile) {
+void resetRunWithSelectedDifficulty(
+    GameState& state,
+    const TrackProfile& profile
+) {
     state.gameplay_time = 0.0f;
     state.obstacles.clear();
 
@@ -240,11 +251,15 @@ void resetRunWithSelectedDifficulty(GameState& state, const TrackProfile& profil
     state.track = Track(profile);
     state.track.append(state.gen.next());
     state.obstacleSpawner.spawnForSegment(
-        state.track.getLastPlacedSegment(), state.track.getProfile(), state.obstacles
+        state.track.getLastPlacedSegment(),
+        state.track.getProfile(),
+        state.obstacles
     );
     state.track.append(state.gen.next());
     state.obstacleSpawner.spawnForSegment(
-        state.track.getLastPlacedSegment(), state.track.getProfile(), state.obstacles
+        state.track.getLastPlacedSegment(),
+        state.track.getProfile(),
+        state.obstacles
     );
 
     auto result = state.track.mesh(car.getCursor());
@@ -275,8 +290,6 @@ float get_scale() {
 }
 
 int main() {
-    audio_init();
-
     auto profile = TrackProfile::fromFile(
         path_utils::assetPath("assets/profile.txt").string(), 16
     );
@@ -294,7 +307,7 @@ int main() {
 
     SegmentObstacleSpawner spawner = {
         {
-            {
+         {
                 .weight = 1.0f,
                 .heightOffset = 0.25f,
                 .wallCount = initialTireWallCount,
@@ -310,8 +323,7 @@ int main() {
                             "assets/tires_stack.png"
                         );
                     },
-            },
-            {
+            }, {
                 .weight = 0.7f,
                 .heightOffset = 0.0f,
                 .wallCount = 1,
@@ -328,8 +340,7 @@ int main() {
                             "assets/cross_block.png"
                         );
                     },
-            },
-        },
+            }, },
         obstacleSpacing,
         halfWidth,
         0.5f,
@@ -396,12 +407,10 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-    std::string vertexShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/vertex.glsl")
-    );
-    auto vertexShader = Shader::vertex(
-        vertexShaderString.c_str(), vertexShaderString.size()
-    );
+    std::string vertexShaderString =
+        path_utils::loadTextFile(path_utils::assetPath("assets/vertex.glsl"));
+    auto vertexShader =
+        Shader::vertex(vertexShaderString.c_str(), vertexShaderString.size());
 
     std::string vertexPbrShaderString = path_utils::loadTextFile(
         path_utils::assetPath("assets/vertex_pbr.glsl")
@@ -410,9 +419,8 @@ int main() {
         vertexPbrShaderString.c_str(), vertexPbrShaderString.size()
     );
 
-    std::string fragmentShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment.glsl")
-    );
+    std::string fragmentShaderString =
+        path_utils::loadTextFile(path_utils::assetPath("assets/fragment.glsl"));
     auto fragmentShader = Shader::fragment(
         fragmentShaderString.c_str(), fragmentShaderString.size()
     );
@@ -488,9 +496,8 @@ int main() {
         },
         true
     );
-    state.car_texture = Texture2D::read(
-        path_utils::assetPath("assets/car.png").string()
-    );
+    state.car_texture =
+        Texture2D::read(path_utils::assetPath("assets/car.png").string());
     state.track_texture = Texture2D::read(
         path_utils::assetPath("assets/rainbow_road.png").string(), false
     );
@@ -594,7 +601,6 @@ int main() {
             state.fps = 1.0f / update_dt;
 
             state.count += 1;
-            state.count %= 512;
             update(window, state, update_dt);
 
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -716,7 +722,9 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                 List::h(
                     List::v(Text("T\nS").color(0xFFFF3F3F)),
                     Text(
-                        std::format("{:.3f}\n{:.3f}", state.road.t, state.road.s)
+                        std::format(
+                            "{:.3f}\n{:.3f}", state.road.t, state.road.s
+                        )
                     )
                 )
                     .spacing(4)
@@ -846,7 +854,11 @@ void render(GameState* state) {
     transform = {
         vec3(1, 1, 0),
         vec3(0.25),
-        vec3(0, 0, ((float) state->count) / 512.0f * 2.0f * static_cast<float>(pi)),
+        vec3(
+            0,
+            0,
+            ((float) state->count) / 512.0f * 2.0f * static_cast<float>(pi)
+        ),
     };
 
     state->shaderProgramYellow.use();
@@ -917,16 +929,15 @@ void render(GameState* state) {
     const float carDistance = state->track.distanceAt(car.getCursor());
 
     for (const auto& obstacle : state->obstacles) {
-        if (std::abs(obstacle->getTrackDistance() - carDistance) > OBSTACLE_RENDER_RANGE) continue;
+        if (std::abs(obstacle->getTrackDistance() - carDistance) >
+            OBSTACLE_RENDER_RANGE)
+            continue;
 
         Texture2D* collisionTex =
             obstacle->hasCollided() ? &state->rainbow_texture : nullptr;
 
         obstacle->draw(
-            state->pbrShaderProgram,
-            vp,
-            state->pbrVBO,
-            collisionTex
+            state->pbrShaderProgram, vp, state->pbrVBO, collisionTex
         );
     }
 
@@ -1002,7 +1013,11 @@ void update(GLFWwindow* window, GameState& state, float dt) {
     unsigned int previousSegment = car.getCursor().segment;
 
     car.move(
-        controls, state.track, state.obstacles, dynParams.speedMultiplier
+        controls,
+        state.track,
+        state.obstacles,
+        state.audio,
+        dynParams.speedMultiplier
     );
 
     if (controls.reset) {

@@ -26,7 +26,21 @@ endif()
 set(REFLECTCPP_YAML ON)
 add_subdirectory(reflect-cpp)
 
+add_custom_target(copy_assets ALL
+	COMMAND ${CMAKE_COMMAND} -E copy_directory
+		"${CMAKE_SOURCE_DIR}/assets"
+		"$<TARGET_FILE_DIR:main>/assets"
+	VERBATIM
+)
+
+add_custom_command(
+	OUTPUT audio1.hpp
+	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:main>/audio1.hpp"
+	DEPENDS build.py assets
+)
+
 add_executable(main
+	src/audio.cpp
 	src/camera.cpp
 	src/car.cpp
 	src/collision.cpp
@@ -35,6 +49,7 @@ add_executable(main
 	src/main.cpp
 	src/mesh.cpp
 	src/objects.cpp
+	audio1.hpp
 )
 target_include_directories(main PRIVATE "${STB_INCLUDE_DIR}")
 
@@ -43,12 +58,6 @@ target_compile_definitions(main PRIVATE
 	STB_IMAGE_IMPLEMENTATION
 )
 
-add_custom_target(copy_assets ALL
-	COMMAND ${CMAKE_COMMAND} -E copy_directory
-		"${CMAKE_SOURCE_DIR}/assets"
-		"$<TARGET_FILE_DIR:main>/assets"
-	VERBATIM
-)
 add_dependencies(main copy_assets)
 
 target_link_libraries(main
