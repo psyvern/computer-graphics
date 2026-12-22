@@ -1,3 +1,4 @@
+#include "audio.hpp"
 #include "constants.hpp"
 #include "mesh.hpp"
 #include "transform.hpp"
@@ -125,9 +126,7 @@ float baseSpeedMultiplier(Difficulty d) {
     return 1.5f;
 }
 
-float difficultySpeedMultiplier(Difficulty d) {
-    return baseSpeedMultiplier(d);
-}
+float difficultySpeedMultiplier(Difficulty d) { return baseSpeedMultiplier(d); }
 
 struct DynamicDifficultyParams {
     float speedMultiplier = 1.0f;
@@ -135,12 +134,16 @@ struct DynamicDifficultyParams {
     int tireWallCount = 3;
 };
 
-DynamicDifficultyParams computeDynamicDifficulty(Difficulty d, float activePlayTime) {
+DynamicDifficultyParams computeDynamicDifficulty(
+    Difficulty d,
+    float activePlayTime
+) {
     const float t = std::max(0.0f, activePlayTime);
 
     constexpr float minSpacing = 16.0f;
     const float startSpacing = baseObstacleSpacing(d);
-    const float obstacleSpacing = std::max(minSpacing, startSpacing - t * 0.45f);
+    const float obstacleSpacing =
+        std::max(minSpacing, startSpacing - t * 0.45f);
 
     const int bonusWalls = static_cast<int>(t / 20.0f);
     const int tireWallCount =
@@ -158,7 +161,8 @@ std::string formatChrono(float seconds) {
     const int totalSeconds = static_cast<int>(clamped);
     const int minutes = totalSeconds / 60;
     const int secs = totalSeconds % 60;
-    const int centiseconds = static_cast<int>((clamped - static_cast<float>(totalSeconds)) * 100.0f);
+    const int centiseconds =
+        static_cast<int>((clamped - static_cast<float>(totalSeconds)) * 100.0f);
     return std::format("{:02d}:{:02d}.{:02d}", minutes, secs, centiseconds);
 }
 
@@ -227,14 +231,22 @@ class GameState {
 
     ShaderProgram litShaderProgram = ShaderProgram::empty();
     Lighting lighting = Lighting();
+
+    AudioManager audio;
 };
 
-void applyDifficultyToSpawner(GameState& state, const DynamicDifficultyParams& params) {
+void applyDifficultyToSpawner(
+    GameState& state,
+    const DynamicDifficultyParams& params
+) {
     state.obstacleSpawner.setSpacing(params.obstacleSpacing);
     state.obstacleSpawner.setTireWallCount(params.tireWallCount);
 }
 
-void resetRunWithSelectedDifficulty(GameState& state, const TrackProfile& profile) {
+void resetRunWithSelectedDifficulty(
+    GameState& state,
+    const TrackProfile& profile
+) {
     state.gameplay_time = 0.0f;
     state.obstacles.clear();
 
@@ -245,11 +257,15 @@ void resetRunWithSelectedDifficulty(GameState& state, const TrackProfile& profil
     state.track = Track(profile);
     state.track.append(state.gen.next());
     state.obstacleSpawner.spawnForSegment(
-        state.track.getLastPlacedSegment(), state.track.getProfile(), state.obstacles
+        state.track.getLastPlacedSegment(),
+        state.track.getProfile(),
+        state.obstacles
     );
     state.track.append(state.gen.next());
     state.obstacleSpawner.spawnForSegment(
-        state.track.getLastPlacedSegment(), state.track.getProfile(), state.obstacles
+        state.track.getLastPlacedSegment(),
+        state.track.getProfile(),
+        state.obstacles
     );
 
     auto result = state.track.mesh(car.getCursor());
@@ -298,7 +314,7 @@ int main() {
 
     SegmentObstacleSpawner spawner = {
         {
-            {
+         {
                 .weight = 1.0f,
                 .heightOffset = 0.25f,
                 .wallCount = initialTireWallCount,
@@ -314,8 +330,7 @@ int main() {
                             "assets/tires_stack.png"
                         );
                     },
-            },
-            {
+            }, {
                 .weight = 0.7f,
                 .heightOffset = 0.0f,
                 .wallCount = 1,
@@ -420,12 +435,10 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-    std::string vertexShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/vertex.glsl")
-    );
-    auto vertexShader = Shader::vertex(
-        vertexShaderString.c_str(), vertexShaderString.size()
-    );
+    std::string vertexShaderString =
+        path_utils::loadTextFile(path_utils::assetPath("assets/vertex.glsl"));
+    auto vertexShader =
+        Shader::vertex(vertexShaderString.c_str(), vertexShaderString.size());
 
     std::string vertexLitShaderString = path_utils::loadTextFile(
         path_utils::assetPath("assets/vertex_lit.glsl")
@@ -434,9 +447,8 @@ int main() {
         vertexLitShaderString.c_str(), vertexLitShaderString.size()
     );
 
-    std::string fragmentShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment.glsl")
-    );
+    std::string fragmentShaderString =
+        path_utils::loadTextFile(path_utils::assetPath("assets/fragment.glsl"));
     auto fragmentShader = Shader::fragment(
         fragmentShaderString.c_str(), fragmentShaderString.size()
     );
@@ -638,7 +650,6 @@ int main() {
             state.fps = 1.0f / update_dt;
 
             state.count += 1;
-            state.count %= 512;
             update(window, state, update_dt);
 
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -757,7 +768,9 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                 List::h(
                     List::v(Text("T\nS").color(0xFFFF3F3F)),
                     Text(
-                        std::format("{:.3f}\n{:.3f}", state.road.t, state.road.s)
+                        std::format(
+                            "{:.3f}\n{:.3f}", state.road.t, state.road.s
+                        )
                     )
                 )
                     .spacing(4)
@@ -1060,6 +1073,7 @@ void update(GLFWwindow* window, GameState& state, float dt) {
         controls,
         state.track,
         state.obstacles,
+        state.audio,
         dynParams.speedMultiplier * activeBoostMultiplier
     );
 

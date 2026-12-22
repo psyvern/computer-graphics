@@ -47,6 +47,7 @@
           libGL
           libglvnd
           libGLU
+          openal
 
           glew
           glfw

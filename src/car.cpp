@@ -1,3 +1,4 @@
+#include "audio.hpp"
 #include "car.hpp"
 #include "constants.hpp"
 
@@ -41,21 +42,24 @@ float Car::yaw() {
     auto forward = glm::vec3(0.0f, 0.0f, -1.0f);
     auto up = glm::vec3(0.0f, 1.0f, 0.0f);
 
-    return std::atan2(glm::dot(glm::cross(forward, front), up), glm::dot(forward, front));
+    return std::atan2(
+        glm::dot(glm::cross(forward, front), up), glm::dot(forward, front)
+    );
 }
 
 void Car::move(
     Controls controls,
     const Track& track,
     const std::vector<std::shared_ptr<Obstacle>>& obstacles,
+    AudioManager& audio,
     float speed_multiplier = 1.5f
 ) {
     auto is_turning = controls.horizontal != 0.0f;
 
     // speed_multiplier defined by difficulty
     auto max_speed = (controls.boost ? params.maxBoostSpeed : params.maxSpeed) *
-                        (is_turning ? params.turnSpeedMultiplier : 1) *
-                        speed_multiplier;
+                     (is_turning ? params.turnSpeedMultiplier : 1) *
+                     speed_multiplier;
 
     wheel_direction = controls.horizontal;
 
@@ -63,26 +67,43 @@ void Car::move(
     float pitch = 0;
     float roll = 0;
 
+    if (controls.vertical && on_floor) {
+        sound_counter = std::min(sound_counter + 1, (u32) 60);
+    } else {
+        if (sound_counter > 0) {
+            sound_counter -= 1;
+        }
+    }
+
+    // Between 0.5 and 1.0
+    audio.sources.car.pitch((sound_counter / 60.0f) / 2.0f + 0.5f);
+    // Between 0 and 1
+    audio.sources.car.gain(sound_counter / 60.0f);
+
     if (rotation_speed == glm::vec2(0.0f)) {
         if (on_floor)
             yaw -= glm::radians(
-                controls.horizontal * params.groundedTurnSpeed * controls.vertical
+                controls.horizontal * params.groundedTurnSpeed *
+                controls.vertical
             );
         else {
             if (controls.roll) {
-                roll -= params.airborneRollSpeed * glm::radians(controls.horizontal);
+                roll -= params.airborneRollSpeed *
+                        glm::radians(controls.horizontal);
             } else {
-                yaw -= params.airborneYawSpeed * glm::radians(controls.horizontal);
+                yaw -=
+                    params.airborneYawSpeed * glm::radians(controls.horizontal);
             }
-            pitch -= params.airbornePitchSpeed * glm::radians(controls.vertical);
+            pitch -=
+                params.airbornePitchSpeed * glm::radians(controls.vertical);
         }
     }
 
     if (on_floor) {
         auto front = this->orientation * glm::vec3(0.0f, 0.0f, -1.0f);
-        auto acceleration =
-            (controls.boost ? params.boostAcceleration : params.boostAcceleration) *
-            (is_turning ? params.turnSpeedMultiplier : 1);
+        auto acceleration = (controls.boost ? params.boostAcceleration
+                                            : params.boostAcceleration) *
+                            (is_turning ? params.turnSpeedMultiplier : 1);
         speed += controls.vertical * acceleration * front;
 
         auto speed_magnitude = glm::length(speed);
@@ -106,6 +127,10 @@ void Car::move(
         if (on_floor && !space_last_pressed) {
             speed += this->orientation * glm::vec3(0.0f, 1.0f, 0.0f) * 0.25f;
             on_floor = false;
+
+            audio.sources.other.stop();
+            audio.sources.other.buffer(audio.buffers.jump);
+            audio.sources.other.play();
         } else {
             auto right = glm::cross(front, { 0, 1, 0 });
 
@@ -170,6 +195,10 @@ void Car::move(
         if (hit) {
             cumulative_position += carPos - position;
             cumulative_speed += carSpeed - speed;
+
+            audio.sources.other.stop();
+            audio.sources.other.buffer(audio.buffers.bumper);
+            audio.sources.other.play();
         }
     }
 
@@ -179,22 +208,23 @@ void Car::move(
     position += speed;
 
     auto road = track.find_vertex(this->position, track_cursor);
-    
+
     if (!falling && road.overshoot > params.edgeTolerance) {
         falling = true;
         fall_frames = 0;
     }
-    
+
     if (falling) {
         fall_frames++;
         on_floor = false;
         surface_up = road.up;
 
         const float drop = glm::dot(road.position - position, road.up);
-        if (drop > params.fallDepth || fall_frames > params.fallFrames) respawn(track);
+        if (drop > params.fallDepth || fall_frames > params.fallFrames)
+            respawn(track);
         return;
     }
-    
+
     surface_up = road.up;
 
     on_floor = on_floor || road.distance < 1e-3f;
@@ -230,7 +260,8 @@ void Car::respawn(const Track& track) {
 
 void Car::loadParams(const std::string& path) {
     std::ifstream file(path);
-    if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
+    if (!file)
+        throw std::runtime_error("File " + path + " cannot be opened.");
 
     auto result = rfl::yaml::read<CarConfig>(file);
     if (!result) {

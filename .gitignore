@@ -12,12 +12,14 @@ OpenGL-tutorial_v*
 **.mtl
 .DS_Store
 
-assimp
 .env
 .direnv
-stb
 .envrc
 .vscode
+
+assimp
+openal-soft
+stb
 reflect-cpp
 
 .vs

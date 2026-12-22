@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio.hpp"
 #include "controls.hpp"
 #include "obstacles.h"
 #include "track.h"
@@ -27,7 +28,7 @@ struct CarParams {
 
 class Car {
 
-private:
+  private:
     glm::vec3 position = glm::vec3(0.0f, 0.0f, -7.5f);
     glm::vec3 scale = glm::vec3(0.25f);
     glm::quat orientation = glm::quat();
@@ -40,6 +41,8 @@ private:
     i32 jump_state = 1;
     float wheel_direction = 0.0f;
 
+    u32 sound_counter = 0;
+
     bool on_floor = true;
 
     bool falling = false;
@@ -48,8 +51,7 @@ private:
     TrackCursor track_cursor;
     CarParams params;
 
-public:
-
+  public:
     Car() = default;
 
     const glm::vec3& getPosition() const { return position; }
@@ -66,7 +68,9 @@ public:
     const float getWheelDirection() const { return wheel_direction; }
 
     void setPosition(const glm::vec3& position) { this->position = position; }
-    void setOrientation(const glm::quat& orientation) { this->orientation = orientation; }
+    void setOrientation(const glm::quat& orientation) {
+        this->orientation = orientation;
+    }
     void setSpeed(const glm::vec3& speed) { this->speed = speed; }
 
     glm::vec3 front();
@@ -75,6 +79,7 @@ public:
         Controls controls,
         const Track& track,
         const std::vector<std::shared_ptr<Obstacle>>& obstacles,
+        AudioManager& audio,
         float speed_multiplier
     );
     void respawn(const Track& track);

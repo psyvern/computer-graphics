@@ -13,7 +13,7 @@ AlignArrayOfStructures: Right
 
 FixNamespaceComments: false
 NamespaceIndentation: All
-
+AllowShortBlocksOnASingleLine: Empty
   
 BinPackArguments: false
 BinPackParameters: false
