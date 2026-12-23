@@ -1,13 +1,18 @@
 #include "audio.hpp"
 #include "car.hpp"
 #include "constants.hpp"
+#include "glm_ext.hpp"
 
 #include <cmath>
-#include <numbers>
+#include <glm/ext/quaternion_common.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/projection.hpp>
+#include <numbers>
 #include <rfl.hpp>
 #include <rfl/yaml.hpp>
+
+using glm::vec3;
 
 struct CarConfig {
     rfl::Rename<"CarParams", CarParams> carParams;
@@ -32,22 +37,6 @@ glm::quat offsetOrientation(
     return glm::normalize(orientation);
 }
 
-glm::vec3 Car::front() {
-    auto front = orientation * glm::vec3(0.0f, 0.0f, -1.0f);
-    front.y = 0;
-    return glm::normalize(front);
-}
-
-float Car::yaw() {
-    auto front = this->front();
-    auto forward = glm::vec3(0.0f, 0.0f, -1.0f);
-    auto up = glm::vec3(0.0f, 1.0f, 0.0f);
-
-    return std::atan2(
-        glm::dot(glm::cross(forward, front), up), glm::dot(forward, front)
-    );
-}
-
 void Car::move(
     Controls controls,
     const Track& track,
@@ -68,6 +57,11 @@ void Car::move(
     float pitch = 0;
     float roll = 0;
 
+    if (on_floor && slide_time > 0) {
+        slide_time -= 1;
+        controls.vertical = 0;
+    }
+
     if (controls.vertical && on_floor) {
         sound_counter = std::min(sound_counter + 1, (u32) 60);
     } else {
@@ -81,7 +75,7 @@ void Car::move(
     // Between 0 and 1
     audio.sources.car.gain(sound_counter / 60.0f);
 
-    if (rotation_speed == glm::vec2(0.0f)) {
+    if (rotation_speed == glm::vec2(0)) {
         if (on_floor)
             yaw -= glm::radians(
                 controls.horizontal * params.groundedTurnSpeed *
@@ -101,7 +95,7 @@ void Car::move(
     }
 
     if (on_floor) {
-        auto front = this->orientation * glm::vec3(0.0f, 0.0f, -1.0f);
+        auto front = orientation * vec3(0, 0, -1);
         auto acceleration = (controls.boost ? params.boostAcceleration
                                             : params.boostAcceleration) *
                             (is_turning ? params.turnSpeedMultiplier : 1);
@@ -110,7 +104,7 @@ void Car::move(
         auto speed_magnitude = glm::length(speed);
         if (speed_magnitude > 0.0f) {
             if (speed_magnitude < params.drag) {
-                speed = glm::vec3(0.0f);
+                speed = vec3(0);
             } else {
                 speed -= params.drag * glm::normalize(speed);
             }
@@ -122,30 +116,46 @@ void Car::move(
         }
     }
 
-    auto front = this->front();
-
-    if (controls.jump) {
-        if (on_floor && !space_last_pressed) {
-            speed += this->orientation * glm::vec3(0.0f, 1.0f, 0.0f) * 0.25f;
+    if (controls.jump && !space_last_pressed) {
+        if (on_floor) {
+            speed += orientation * vec3(0, 1, 0) * 0.25f;
             on_floor = false;
 
             audio.sources.other.play(audio.buffers.jump);
-        } else {
-            auto right = glm::cross(front, { 0, 1, 0 });
+        } else if (jump_state == 1) {
+            rotation_speed =
+                glm::vec2(-controls.horizontal, -controls.vertical);
+            if (rotation_speed != glm::vec2(0)) {
+                auto up = track_contact.base_orientation * vec3(0, 1, 0);
 
-            if (jump_state == 1 && !space_last_pressed) {
-                rotation_speed =
-                    glm::vec2(-controls.horizontal, -controls.vertical);
-                if (rotation_speed != glm::vec2(0.0f)) {
-                    jump_state = -params.flipTime;
-                    rotation_speed = glm::normalize(rotation_speed);
-                    speed = front * (controls.vertical * 0.3f) +
-                            right * (controls.horizontal * 0.3f);
-                } else {
-                    auto up = orientation * glm::vec3(0.0f, 1.0f, 0.0f);
-                    speed = up * 0.25f;
+                auto forward = orientation * vec3(0, 0, -1);
+                auto dot = glm::dot(forward, up);
+
+                if (dot < -0.75) {
+                    // Car is pointing mostly down, use top of car
+                    forward = orientation * vec3(0, 1, 0);
+                    dot = glm::dot(forward, up);
+                } else if (dot > 0.75) {
+                    // Car is pointing mostly up, use bottom of car
+                    forward = orientation * vec3(0, -1, 0);
+                    dot = glm::dot(forward, up);
                 }
+
+                forward -= dot * up;
+                forward = glm::normalize(forward);
+
+                auto right = glm::cross(forward, up);
+
+                jump_state = -params.flipTime;
+                rotation_speed = glm::normalize(rotation_speed);
+                speed = forward * (controls.vertical * 0.3f) +
+                        right * (controls.horizontal * 0.3f);
+            } else {
+                auto up = orientation * vec3(0, 1, 0);
+                speed = up * 0.25f;
             }
+
+            audio.sources.other.play(audio.buffers.jump, 0.75);
         }
     }
 
@@ -159,16 +169,17 @@ void Car::move(
         if (jump_state == 0)
             rotation_speed = glm::vec2(0);
     } else {
-        if (!on_floor)
-            speed -= surface_up * 0.01f;
+        if (!on_floor) {
+            speed -= track_contact.base_orientation * vec3(0, 1, 0) * 0.01f;
+        }
     }
 
-    orientation = offsetOrientation(orientation, glm::vec3(0, 1, 0), yaw);
-    orientation = offsetOrientation(orientation, glm::vec3(1, 0, 0), pitch);
-    orientation = offsetOrientation(orientation, glm::vec3(0, 0, 1), roll);
+    orientation = offsetOrientation(orientation, vec3(0, 1, 0), yaw);
+    orientation = offsetOrientation(orientation, vec3(1, 0, 0), pitch);
+    orientation = offsetOrientation(orientation, vec3(0, 0, 1), roll);
 
-    auto cumulative_position = glm::vec3(0);
-    auto cumulative_speed = glm::vec3(0);
+    auto cumulative_position = vec3(0);
+    auto cumulative_speed = vec3(0);
 
     const float carDistance = track.distanceAt(track_cursor);
 
@@ -195,6 +206,7 @@ void Car::move(
             cumulative_position += carPos - position;
             cumulative_speed += carSpeed - speed;
 
+            slide_time = 20 * glm::length(speed) / max_speed;
             if (audio.sources.other.state() != AudioSourceState::PLAYING) {
                 audio.sources.other.play(obstacle->get_sound(audio.buffers));
             }
@@ -206,36 +218,44 @@ void Car::move(
 
     position += speed;
 
-    auto road = track.find_vertex(this->position, track_cursor);
+    auto prev_distance = track_contact.distance;
+    track_contact = track.locate(this->position, track_cursor);
 
-    if (!falling && road.overshoot > params.edgeTolerance) {
-        falling = true;
-        fall_frames = 0;
+    auto prev_on_floor = on_floor;
+    on_floor = (on_floor && track_contact.overshoot <= params.edgeTolerance) ||
+               (track_contact.overshoot <= 0 &&
+                   track_contact.distance < 1e-3f && prev_distance >= 0);
+
+    if (!prev_on_floor && on_floor) {
+        audio.sources.other.play(audio.buffers.land);
     }
 
-    if (falling) {
-        fall_frames++;
-        on_floor = false;
-        surface_up = road.up;
+    if (!on_floor) {
+        auto drop = glm::dot(
+            track_contact.position - position,
+            track_contact.orientation * vec3(0, 1, 0)
+        );
 
-        const float drop = glm::dot(road.position - position, road.up);
-        if (drop > params.fallDepth || fall_frames > params.fallFrames)
+        if (drop > params.fallDepth) {
             respawn(track);
-        return;
+            return;
+        }
     }
-
-    surface_up = road.up;
-
-    on_floor = on_floor || road.distance < 1e-3f;
 
     if (on_floor) {
-        auto forward = this->orientation * glm::vec3(0, 0, -1);
-        auto left = glm::cross(road.up, forward);
-        forward = glm::cross(left, road.up);
+        auto forward = orientation * vec3(0, 0, -1);
+        auto left =
+            glm::cross(track_contact.orientation * vec3(0, 1, 0), forward);
+        forward = glm::cross(left, track_contact.orientation * vec3(0, 1, 0));
 
-        this->position = road.position;
-        this->orientation = glm::quatLookAt(forward, road.up);
-        // this->speed = vec3(0);
+        position = track_contact.position;
+        orientation =
+            glm::quatLookAt(forward, track_contact.orientation * vec3(0, 1, 0));
+
+        auto up = track_contact.orientation * vec3(0, 1, 0);
+        auto perpendicular = glm::dot(this->speed, up);
+        speed -= perpendicular * up;
+
         rotation_speed = glm::vec2(0);
         jump_state = 1;
     }
@@ -254,7 +274,7 @@ void Car::respawn(const Track& track) {
     on_floor = true;
     falling = false;
     fall_frames = 0;
-    surface_up = orientation * glm::vec3(0, 1, 0);
+    // surface_up = orientation * glm::vec3(0, 1, 0);
 }
 
 void Car::loadParams(const std::string& path) {

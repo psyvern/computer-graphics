@@ -1,6 +1,7 @@
 #include "audio.hpp"
 #include "constants.hpp"
 #include "mesh.hpp"
+#include "track.h"
 #include "transform.hpp"
 #include <algorithm>
 #include <array>
@@ -206,7 +207,6 @@ class GameState {
     Mesh sphere_mesh;
 
     Track track;
-    FindVertexResult road{};
     std::vector<float> track_data;
     std::vector<u32> track_indices;
 
@@ -277,8 +277,8 @@ void resetRunWithSelectedDifficulty(
     car.setPosition(first.position);
     car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
     car.setSpeed(vec3(0.0f));
-    state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
-    camera.update(car, state.road);
+    // state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
+    camera.update(car);
 }
 
 void render(GameState* state);
@@ -554,10 +554,10 @@ int main() {
     car.loadParams(path_utils::assetPath("assets/config.yaml").string());
     car.setPosition(first.position);
     car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
-    state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
+    // state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
 
     camera.loadParams(path_utils::assetPath("assets/config.yaml").string());
-    camera.update(car, state.road);
+    camera.update(car);
 
     state.VAOs[0] = VAO::gen();
     state.VAOs[0].enableAttributeArray(0);
@@ -769,7 +769,10 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
                     List::v(Text("T\nS").color(0xFFFF3F3F)),
                     Text(
                         std::format(
-                            "{:.3f}\n{:.3f}", state.road.t, state.road.s
+                            "{:.3f}\n{:.3f}",
+                            car.track_contact.t(),
+                            car.track_contact.s() /
+                                state.track.getProfile().getWidth()
                         )
                     )
                 )
@@ -901,7 +904,7 @@ void render(GameState* state) {
     };
 
     auto& lit = state->litShaderProgram;
-    state->lighting.update(car, state->road);
+    state->lighting.update(car);
 
     lit.use();
 
@@ -1123,8 +1126,8 @@ void update(GLFWwindow* window, GameState& state, float dt) {
                carDistance - OBSTACLE_RENDER_RANGE;
     });
 
-    state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
-    camera.update(car, state.road);
+    // state.road = state.track.locate(car.getPosition(), car.getCursor());
+    camera.update(car);
 
     for (auto& particle : state.particles) {
         particle.lifetime -= 1;

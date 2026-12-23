@@ -117,24 +117,30 @@ void Lighting::clearLights() {
     for (auto& s : lights.spot) s = offSpot();
 }
 
-void Lighting::reset(const FindVertexResult& road) {
-    sunUp = road.up;
+void Lighting::reset(const TrackContact& road) {
+    sunUp = road.up();
     clearLights();
 }
 
-void Lighting::updateSunUp(const FindVertexResult& road) {
-    glm::vec3 mixed = glm::mix(sunUp, road.up, 0.05f);
-    sunUp = (glm::dot(mixed, mixed) > 1e-6f) ? glm::normalize(mixed) : road.up;
+void Lighting::updateSunUp(const TrackContact& road) {
+    glm::vec3 mixed = glm::mix(sunUp, road.up(), 0.05f);
+    sunUp =
+        (glm::dot(mixed, mixed) > 1e-6f) ? glm::normalize(mixed) : road.up();
 }
 
-glm::vec3 Lighting::trackFrameDirection(const FindVertexResult& road, const glm::vec3& local) const {
-    const glm::vec3 forward = glm::normalize(road.forward - sunUp * glm::dot(road.forward, sunUp));
+glm::vec3 Lighting::trackFrameDirection(
+    const TrackContact& road,
+    const glm::vec3& local
+) const {
+    const glm::vec3 forward = glm::normalize(
+        road.forward() - sunUp * glm::dot(road.forward(), sunUp)
+    );
     const glm::vec3 right = glm::cross(forward, sunUp);
 
     return glm::normalize(local.x * right + local.y * sunUp + local.z * forward);
 }
 
-DirectionalLight Lighting::buildSun(const FindVertexResult& road) const {
+DirectionalLight Lighting::buildSun(const TrackContact& road) const {
     DirectionalLight sun{};
 
     sun.direction = glm::normalize(glm::vec3(-0.4f, -1.0f, -0.3f));
@@ -172,11 +178,11 @@ SpotLight Lighting::buildHeadlight(const Car& car, const glm::vec3& offset) cons
     return s;
 }
 
-void Lighting::update(const Car& car, const FindVertexResult& road) {
-    updateSunUp(road);
+void Lighting::update(const Car& car) {
+    updateSunUp(car.track_contact);
     clearLights();
 
-    lights.directional[0] = buildSun(road);
+    lights.directional[0] = buildSun(car.track_contact);
 
     lights.spot[0] = buildHeadlight(car, glm::vec3(-headlightOffset.x, headlightOffset.y, headlightOffset.z));
     lights.spot[1] = buildHeadlight(car, headlightOffset);

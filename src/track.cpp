@@ -432,35 +432,39 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 	glm::vec2 localPositionProfile(glm::dot(diff, right), glm::dot(diff, up));
 	ProfileContact profileContact = profile.getProfileContact(localPositionProfile);
 
-	TrackContact trackContact;
+    auto normal = glm::vec3(
+        (*currentSegment).toWorld *
+        glm::vec4(
+            glm::normalize(
+                right * profileContact.normal.x + up * profileContact.normal.y
+            ),
+            0
+        )
+    );
 
-	trackContact.index = i;
-	trackContact.lambda = lambda;
-	trackContact.positionAlongProfile = profileContact.positionAlongProfile;
-	trackContact.signedDistance = profileContact.signedDistance;
-	trackContact.position = (*currentSegment).toWorld * 
-		glm::vec4(pos + right * profileContact.position.x + up * profileContact.position.y, 1.0f);
-	trackContact.normal = (*currentSegment).toWorld * 
-		glm::vec4(glm::normalize(right * profileContact.normal.x + up * profileContact.normal.y), 0.0f);
-	trackContact.forward = worldForward;
-	trackContact.tilt = tilt;
-	trackContact.overshoot = profileContact.overshoot;
-	
-	return trackContact;
-}
-
-FindVertexResult Track::find_vertex(const glm::vec3& position, TrackCursor& cursor) const {
-	TrackContact contact = locate(position, cursor);
-	return { 
-		contact.index + contact.lambda, 
-		contact.positionAlongProfile, 
-		contact.signedDistance, 
-		contact.position, 
-		contact.normal,
-		contact.forward,
-		contact.tilt,
-		contact.overshoot
-	};
+    return {
+        .index = i,
+        .lambda = lambda,
+        .positionAlongProfile = profileContact.positionAlongProfile,
+        .distance = profileContact.signedDistance,
+        .position = (*currentSegment).toWorld *
+                    glm::vec4(
+                        pos + right * profileContact.position.x +
+                            up * profileContact.position.y,
+                        1.0f
+                    ),
+        .base_orientation = glm::quatLookAt(
+            glm::normalize(
+                glm::vec3(currentSegment->toWorld * glm::vec4(fwd, 0))
+            ),
+            glm::normalize(
+                glm::vec3(currentSegment->toWorld * glm::vec4(up, 0))
+            )
+        ),
+        .orientation = glm::quatLookAt(worldForward, normal),
+        .tilt = tilt,
+        .overshoot = profileContact.overshoot,
+    };
 }
 
 std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh(const TrackCursor& cursor) const {

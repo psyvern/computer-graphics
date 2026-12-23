@@ -71,9 +71,12 @@ private:
     static void uploadAttenuation(ShaderProgram& shader, const std::string& prefix, const Attenuation& att);
 
     void clearLights();
-    void updateSunUp(const FindVertexResult& road);
-    glm::vec3 trackFrameDirection(const FindVertexResult& road, const glm::vec3& local) const;
-    DirectionalLight buildSun(const FindVertexResult& road) const;
+    void updateSunUp(const TrackContact& road);
+    glm::vec3 trackFrameDirection(
+        const TrackContact& road,
+        const glm::vec3& local
+    ) const;
+    DirectionalLight buildSun(const TrackContact& road) const;
     SpotLight buildHeadlight(const Car& car, const glm::vec3& offset) const;
 
 public:
@@ -84,8 +87,8 @@ public:
     static PointLight offPoint();
     static SpotLight offSpot();
 
-    void reset(const FindVertexResult& road);
-    void update(const Car& car, const FindVertexResult& road);
+    void reset(const TrackContact& road);
+    void update(const Car& car);
     void upload(ShaderProgram& shader);
 
     static void uploadMaterial(ShaderProgram& shader, const Material& material);

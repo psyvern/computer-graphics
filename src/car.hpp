@@ -27,12 +27,10 @@ struct CarParams {
 };
 
 class Car {
-
   private:
     glm::vec3 position = glm::vec3(0.0f, 0.0f, -7.5f);
     glm::vec3 scale = glm::vec3(0.25f);
     glm::quat orientation = glm::quat();
-    glm::vec3 surface_up = glm::vec3(0.0f, 1.0f, 0.0f);
 
     glm::vec3 speed = glm::vec3(0.0f);
     glm::vec2 rotation_speed = glm::vec2(0.0f);
@@ -48,7 +46,10 @@ class Car {
     bool falling = false;
     int fall_frames = 0;
 
+    u32 slide_time = 0;
+
     TrackCursor track_cursor;
+
     CarParams params;
 
   public:
@@ -56,7 +57,6 @@ class Car {
 
     const glm::vec3& getPosition() const { return position; }
     const glm::quat& getOrientation() const { return orientation; }
-    const glm::vec3& getSurfaceUp() const { return surface_up; }
     const glm::vec3& getSpeed() const { return speed; }
     const glm::vec3& getScale() const { return scale; }
 
@@ -73,8 +73,6 @@ class Car {
     }
     void setSpeed(const glm::vec3& speed) { this->speed = speed; }
 
-    glm::vec3 front();
-    float yaw();
     void move(
         Controls controls,
         const Track& track,
@@ -85,4 +83,6 @@ class Car {
     void respawn(const Track& track);
 
     void loadParams(const std::string& path);
+
+    TrackContact track_contact;
 };

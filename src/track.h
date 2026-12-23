@@ -59,23 +59,18 @@ struct TrackContact {
 	unsigned int index;
 	float lambda;
 	float positionAlongProfile;
-	float signedDistance;
-	glm::vec3 position;
-	glm::vec3 normal;
-	glm::vec3 forward;
-	float tilt;
-	float overshoot;
-};
-
-struct FindVertexResult {
-	float t;
-	float s;
 	float distance;
 	glm::vec3 position;
-	glm::vec3 up;
-	glm::vec3 forward;
+    glm::quat base_orientation;
+    glm::quat orientation;
 	float tilt;
 	float overshoot;
+
+    glm::vec3 forward() const { return orientation * glm::vec3(0, 0, -1); }
+    glm::vec3 up() const { return orientation * glm::vec3(0, 1, 0); }
+
+    float t() const { return index + lambda; }
+    float s() const { return positionAlongProfile; }
 };
 
 struct TrackCursor {
@@ -207,7 +202,6 @@ public:
 	const TrackProfile& getProfile() const { return profile; }
 
 	TrackContact locate(const glm::vec3& worldPosition, TrackCursor& cursor) const;
-	FindVertexResult find_vertex(const glm::vec3& worldPosition, TrackCursor& cursor) const;
 
 	std::tuple<std::vector<float>, std::vector<unsigned int>> mesh(const TrackCursor& cursor) const;
 
