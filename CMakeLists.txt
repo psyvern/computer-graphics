@@ -105,10 +105,12 @@ file(GLOB SOUND_ASSETS CONFIGURE_DEPENDS
 	"${CMAKE_SOURCE_DIR}/assets/sounds/*.wav"
 	"${CMAKE_SOURCE_DIR}/assets/sounds/sounds.toml"
 )
+
 add_custom_command(
-	OUTPUT "${AUDIO_HEADER}"
-	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${AUDIO_HEADER}"
-	DEPENDS "${CMAKE_SOURCE_DIR}/build.py" ${SOUND_ASSETS}
+	OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/assets.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp" "${CMAKE_CURRENT_BINARY_DIR}/out1.cpp" "${CMAKE_CURRENT_BINARY_DIR}/out2.cpp" "${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
+	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_CURRENT_BINARY_DIR}"
+	DEPENDS "${CMAKE_SOURCE_DIR}/build.py"
 )
 
 add_executable(main
@@ -122,7 +124,12 @@ add_executable(main
 	src/mesh.cpp
 	src/lighting.cpp
 	src/objects.cpp
-	"${AUDIO_HEADER}"
+	src/sound.cpp
+	src/texture.cpp
+	"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
 )
 target_include_directories(main PRIVATE
 	"${STB_INCLUDE_DIR}"

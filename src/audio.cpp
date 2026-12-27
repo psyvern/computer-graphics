@@ -2,105 +2,9 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/alext.h>
-#include <array>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iostream>
 #include <print>
 #include <utility>
-
-u16 read_u16(std::ifstream& stream, bool little_endian = true) {
-    u8 b[2];
-    stream.read((char*) b, 2);
-
-    if (little_endian)
-        return (b[1] << 8) | b[0];
-    else
-        return (b[0] << 8) | b[1];
-}
-
-u32 read_u32(std::ifstream& stream, bool little_endian = true) {
-    u8 b[4];
-    stream.read((char*) b, 4);
-
-    if (little_endian)
-        return (b[3] << 24) | (b[2] << 16) | (b[1] << 8) | b[0];
-    else
-        return (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
-}
-
-template <std::size_t N> std::array<u8, N> read_array(std::ifstream& stream) {
-    std::array<u8, N> b;
-    stream.read((char*) b.data(), N);
-
-    return b;
-}
-
-std::optional<WAV> WAV::load(std::filesystem::path path) {
-    // https://en.wikipedia.org/wiki/WAV
-
-    std::ifstream in(path, std::ios::binary);
-    auto type = read_array<4>(in);
-    if (type != std::array<u8, 4>({ 'R', 'I', 'F', 'F' })) {
-        std::println("Invalid WAVE file");
-        return std::nullopt;
-    }
-
-    in.ignore(4); // FileSize
-    in.ignore(4); // "WAVE"
-    in.ignore(4); // "fmt "
-    in.ignore(4); // 16
-
-    auto format = read_u16(in);
-    if (format != 1) {
-        std::println("Unsupported format: {}", format);
-        return std::nullopt;
-    }
-
-    auto channels = read_u16(in);
-    auto sample_rate = read_u32(in);
-    in.ignore(4); // BytePerSec
-    in.ignore(2); // BytePerBloc
-    auto sample_size = read_u16(in);
-
-    u32 size;
-    while (true) {
-        auto identifier = read_array<4>(in);
-        size = read_u32(in);
-
-        if (identifier == std::array<u8, 4>({ 'd', 'a', 't', 'a' }))
-            break;
-
-        // Skip section if it's not data
-        in.ignore(size);
-    }
-
-    u8* data = new u8[size];
-    in.read((char*) data, size);
-
-    return std::optional(
-        WAV(channels, sample_rate, sample_size, { data, data + size })
-    );
-}
-
-u32 WAV::openal_format() {
-    auto stereo = channels > 1;
-    switch (sample_size) {
-    case 16:
-        if (stereo)
-            return AL_FORMAT_STEREO16;
-        else
-            return AL_FORMAT_MONO16;
-    case 8:
-        if (stereo)
-            return AL_FORMAT_STEREO8;
-        else
-            return AL_FORMAT_MONO8;
-    default:
-        return -1;
-    }
-}
 
 static void list_audio_devices(const ALCchar* devices) {
     const ALCchar* device = devices;
@@ -154,6 +58,14 @@ AudioBuffer AudioBuffer::create() {
 AudioBuffer AudioBuffer::load(std::filesystem::path path) {
     auto result = create();
     if (auto wav = WAV::load(path))
+        result.data(*wav);
+
+    return result;
+}
+
+AudioBuffer AudioBuffer::load(std::span<const u8> data) {
+    auto result = create();
+    if (auto wav = WAV::load(data))
         result.data(*wav);
 
     return result;
@@ -259,7 +171,7 @@ ALCcontext* init_context(ALCdevice* device) {
 AudioManager::AudioManager()
     : device(alcOpenDevice(nullptr)),
       context(init_context((ALCdevice*) device)),
-      buffers(AudioManagerBuffers::create()) {
+      sounds(assets::Sounds::create()) {
     if (!device) {
         std::println("Failed to open device");
     }
@@ -273,11 +185,17 @@ AudioManager::AudioManager()
     sources.car = AudioSource::create();
     sources.car.gain(0);
     sources.car.loop(true);
-    sources.car.buffer(buffers.engine);
+    sources.car.buffer(sounds.engine);
     sources.car.play();
 
+    sources.music = AudioSource::create();
+    sources.music.gain(0.15);
+    sources.music.loop(true);
+    sources.music.buffer(sounds.song1);
+    sources.music.play();
+
     sources.other = AudioSource::create();
-    sources.other.buffer(buffers.bumper);
+    sources.other.buffer(sounds.bumper);
 }
 
 AudioManager::~AudioManager() {

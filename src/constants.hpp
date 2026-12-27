@@ -20,4 +20,4 @@ const f32 AIR_DRAG = ACCELERATION / 2;
 const f32 FLIP_TIME = 30;
 
 const float OBSTACLE_RENDER_RANGE = 100.0f;
-const float OBSTACLE_COLLISION_RANGE = 20.0f; 
+const float OBSTACLE_COLLISION_RANGE = 20.0f;

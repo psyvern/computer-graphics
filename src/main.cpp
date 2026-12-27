@@ -8,9 +8,8 @@
 #include <cstdlib>
 #include <glm/ext/scalar_constants.hpp>
 #include <memory>
-#include <numbers>
 
-#include "assets.h"
+#include "assets.hpp"
 #include "bezier.cpp"
 #include "camera.hpp"
 #include "car.hpp"
@@ -23,6 +22,8 @@
 #include "objects.hpp"
 #include "obstacles.h"
 #include "path_utils.hpp"
+#include "shader.hpp"
+#include "texture.hpp"
 #include "track.cpp"
 #include "types.h"
 
@@ -57,7 +58,6 @@
 #include <vector>
 
 using glm::vec2, glm::vec3, glm::vec4, glm::quat, glm::mat4;
-using std::numbers::pi;
 
 class Particle {
   public:
@@ -191,20 +191,14 @@ class GameState {
     bool in_pause_menu = false;
     bool track_dirty = true;
 
-    ShaderProgram shaderProgramOrange;
-    ShaderProgram shaderProgramYellow;
+    f32 volume = 1;
 
     Texture2D rainbow_texture = Texture2D::empty();
-    Texture2D car_texture = Texture2D::empty();
-    Texture2D track_texture = Texture2D::empty();
-    Texture2D tire_texture = Texture2D::empty();
+    assets::Textures textures;
+    assets::Meshes meshes;
+    assets::Shaders shaders;
 
     GuiRenderer renderer;
-
-    Mesh car_mesh;
-    Mesh wheel_mesh;
-    Mesh cube_mesh;
-    Mesh sphere_mesh;
 
     Track track;
     std::vector<float> track_data;
@@ -229,7 +223,6 @@ class GameState {
     TrackGenerator gen;
     Difficulty difficulty = Difficulty::Medium;
 
-    ShaderProgram litShaderProgram = ShaderProgram::empty();
     Lighting lighting = Lighting();
 
     AudioManager audio;
@@ -312,30 +305,26 @@ int main() {
     const float obstacleSpacing = baseObstacleSpacing(Difficulty::Medium);
     const int initialTireWallCount = baseTireWallCount(Difficulty::Medium);
 
+    ObjBounds yo = {};
+
     SegmentObstacleSpawner spawner = {
-        {
-         {
-                .weight = 1.0f,
-                .heightOffset = 0.25f,
-                .wallCount = initialTireWallCount,
-                .wallStep = 1.0f,
-                .create =
-                    [](auto pos, auto rot) {
-                        return std::make_shared<BouncySphereObstacle>(
-                            pos,
-                            rot,
-                            0.5f,
-                            1.5f,
-                            "assets/tires_stack.obj",
-                            "assets/tires_stack.png"
-                        );
-                    },
-            }, {
+        { {
+              .weight = 1.0f,
+              .heightOffset = 0.25f,
+              .wallCount = initialTireWallCount,
+              .wallStep = 1.0f,
+              .create =
+                  [&](auto pos, auto rot) {
+                      return std::make_shared<BouncySphereObstacle>(
+                          pos, rot, 0.5f, 1.5f, yo
+                      );
+                  },
+          }, {
                 .weight = 0.7f,
                 .heightOffset = 0.0f,
                 .wallCount = 1,
                 .create =
-                    [](auto pos, auto rot) {
+                    [&](auto pos, auto rot) {
                         return std::make_shared<BarrierBoxObstacle>(
                             pos,
                             glm::vec3(2.0f, 1.5f, 1.0f),
@@ -343,12 +332,10 @@ int main() {
                                       glm::radians(180.0f), glm::vec3(0, 1, 0)
                                   ),
                             0.25f,
-                            "assets/cross_block.obj",
-                            "assets/cross_block.png"
+                            yo
                         );
                     },
-            },
-            {
+            }, {
                 .weight = 0.6f,
                 .heightOffset = 0.02f,
                 .wallCount = 1,
@@ -362,13 +349,10 @@ int main() {
                                   ),
                             45.0f, // boostSpeed
                             0.65f, // boostDuration
-                            20.0f, // accelRate
-                            "assets/booster.obj",
-                            "assets/booster.png"
+                            20.0f  // accelRate
                         );
                     },
-            }
-        },
+            } },
         obstacleSpacing,
         halfWidth,
         0.5f,
@@ -435,84 +419,21 @@ int main() {
 
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
-    std::string vertexShaderString =
-        path_utils::loadTextFile(path_utils::assetPath("assets/vertex.glsl"));
-    auto vertexShader =
-        Shader::vertex(vertexShaderString.c_str(), vertexShaderString.size());
-
-    std::string vertexLitShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/vertex_lit.glsl")
-    );
-    auto vertexLitShader = Shader::vertex(
-        vertexLitShaderString.c_str(), vertexLitShaderString.size()
-    );
-
-    std::string fragmentShaderString =
-        path_utils::loadTextFile(path_utils::assetPath("assets/fragment.glsl"));
-    auto fragmentShader = Shader::fragment(
-        fragmentShaderString.c_str(), fragmentShaderString.size()
-    );
-
-    std::string fragment1ShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment1.glsl")
-    );
-    auto fragment1Shader = Shader::fragment(
-        fragment1ShaderString.c_str(), fragment1ShaderString.size()
-    );
-
-    std::string fragmentLitShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment_lit.glsl")
-    );
-    auto fragmentLitShader = Shader::vertex(
-        fragmentLitShaderString.c_str(), fragmentLitShaderString.size()
-    );
-
-    std::string vertexGuiShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/vertex_gui.glsl")
-    );
-    auto vertexGuiShader = Shader::vertex(
-        vertexGuiShaderString.c_str(), vertexGuiShaderString.size()
-    );
-
-    std::string fragmentGuiShaderString = path_utils::loadTextFile(
-        path_utils::assetPath("assets/fragment_gui.glsl")
-    );
-    auto fragmentGuiShader = Shader::fragment(
-        fragmentGuiShaderString.c_str(), fragmentGuiShaderString.size()
-    );
-
     GameState state = {
-        .shaderProgramOrange =
-            ShaderProgram::create({ &vertexShader, &fragmentShader }),
-        .shaderProgramYellow =
-            ShaderProgram::create({ &vertexShader, &fragment1Shader }),
+        .textures = assets::Textures::create(),
+        .meshes = assets::Meshes::create(),
+        .shaders = assets::Shaders::create(),
 
         .renderer = {
             .monitor_scale = vec2(get_scale()),
-            .shader = ShaderProgram::create(
-                {
-                    &vertexGuiShader,
-                    &fragmentGuiShader,
-                }
-            ),
             .font_texture = fontTexture(),
             .window = window,
             .cursors = {
-                glfwCreateStandardCursor(GLFW_HAND_CURSOR)
-            },
+                glfwCreateStandardCursor(GLFW_HAND_CURSOR),
+                glfwCreateStandardCursor(GLFW_RESIZE_EW_CURSOR),
+            },        
         },
     };
-
-    state.litShaderProgram = ShaderProgram::loadProgram("assets/vertex_lit.glsl", "assets/fragment_lit.glsl");
-
-    state.car_mesh =
-        Mesh::read(path_utils::assetPath("assets/dominus.obj").string());
-    state.wheel_mesh =
-        Mesh::read(path_utils::assetPath("assets/simple_tire.obj").string());
-    state.cube_mesh =
-        Mesh::read(path_utils::assetPath("assets/cube.obj").string());
-    state.sphere_mesh =
-        Mesh::read(path_utils::assetPath("assets/sphere.obj").string());
 
     state.rainbow_texture = Texture2D::from_fn(
         9,
@@ -525,20 +446,13 @@ int main() {
         },
         true
     );
-    state.car_texture = Texture2D::read(
-        path_utils::assetPath("assets/dominus.png").string()
-    );
-    state.track_texture = Texture2D::read(
-        path_utils::assetPath("assets/rainbow_road.png").string(), false
-    );
-    state.tire_texture = Texture2D::read(
-        path_utils::assetPath("assets/simple_tire.png").string()
-    );
     state.renderer.white_texture =
-        Texture2D::create(1, 1, assets::texture::WHITE);
+        Texture2D::from_fn(1, 1, [](u32 x, u32 y) -> std::array<u8, 4> {
+            return { 0xFF, 0xFF, 0xFF, 0xFF };
+        });
 
-    state.shaderProgramOrange.uniform("MVP", glm::mat4(1));
-    state.renderer.shader.uniform("color", glm::vec4(1));
+    state.shaders.orange.uniform("MVP", glm::mat4(1));
+    state.shaders.gui.uniform("color", glm::vec4(1));
 
     state.track = track;
     state.gen = gen;
@@ -569,15 +483,6 @@ int main() {
     state.VAOs[1].enableAttributeArray(2);
 
     state.VAOs[0].bind();
-    state.VBO0 = VBO::create(
-        {
-            { .type = GL_FLOAT, .amount = 3, .normalized = false },
-            { .type = GL_FLOAT, .amount = 3, .normalized = false },
-    }
-    );
-    state.VBO0.data(
-        sizeof(assets::mesh::TRIANGLE), assets::mesh::TRIANGLE, GL_STATIC_DRAW
-    );
 
     state.VAOs[1].bind();
     state.VBO1 = VBO::create(
@@ -664,23 +569,8 @@ int main() {
     return 0;
 }
 
-void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
-    auto transform = mat3(1);
-    transform = glm::translate(transform, vec2(-1, +1));
-    transform = glm::scale(transform, vec2(+1, -1));
-    transform = glm::scale(transform, 2.0f * renderer.scale / window_size);
-
-    auto previous_cursor = renderer.cursor;
-    renderer.cursor = Cursor::Normal;
-
-    GuiContext context = {
-        renderer,
-        window_size / renderer.scale,
-        vec2(0),
-        transform,
-    };
-
-    auto result = List::v(
+auto debug_screen(GameState const& state) {
+    return List::v(
         Container(
             List::v(
                 Text("TIME:").color(0xFFCFCFCF),
@@ -792,77 +682,125 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
             .padding(1)
             .bg(0x3F000000)
     )
-                      .spacing(4);
+        .spacing(4);
+}
+
+auto title_menu(GameState& state) {
+    return Container(
+        List::h()
+            .space()
+            .child(
+                List::v()
+                    .space()
+                    .child(Text("OPEN GL RACER").scale(vec2(2)))
+                    .space()
+                    .child(Button(
+                        Text("PLAY").bounded({ 72, 18 }),
+                        [&] {
+                            state.in_title_menu = false;
+                            resetRunWithSelectedDifficulty(
+                                state, state.track.getProfile()
+                            );
+                        }
+                    ).hover_bg(0xFF3A7BD5))
+                    .child(Button(
+                        Text(difficultyLabel(state.difficulty))
+                            .bounded({ 152, 18 }),
+                        [&] {
+                            state.difficulty = nextDifficulty(state.difficulty);
+                        }
+                    ).hover_bg(0xFFD9822B))
+                    .space()
+                    .align(Alignment::Center)
+                    .spacing(8)
+            )
+            .space()
+    )
+        .bg(0xE010151C);
+}
+
+auto pause_menu(GameState& state) {
+    return Container(
+        List::h()
+            .space()
+            .child(
+                List::v()
+                    .space()
+                    .child(Text("MENU"))
+                    .space()
+                    .child(Button(
+                        Text("RESUME").bounded({ 76, 18 }),
+                        [&] { state.in_pause_menu = false; }
+                    ).hover_bg(0xFF3A7BD5))
+                    .child(
+                        List::h()
+                            .child(Slider(
+                                state.volume,
+                                [&](auto value) {
+                                    state.volume = value;
+                                    state.audio.sources.music.gain(value);
+                                }
+                            ).hover_bg(0xFF3A7BD5))
+                            .child(Text(
+                                state.volume == 1.0f
+                                    ? "MAX"
+                                    : std::format(
+                                          "{:2}%", (u8) (state.volume * 100)
+                                      )
+                            ))
+                            .align(Alignment::Center)
+                            .spacing(4)
+                    )
+                    .child(Button(
+                        Text("QUIT GAME").bounded({ 96, 18 }),
+                        [&] {
+                            glfwSetWindowShouldClose(
+                                state.renderer.window, true
+                            );
+                        }
+                    ).hover_bg(0xFFB8333A))
+                    .space()
+                    .align(Alignment::Center)
+                    .spacing(8)
+            )
+            .space()
+    )
+        .bg(0xE010151C);
+}
+
+void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
+    auto transform = mat3(1);
+    transform = glm::translate(transform, vec2(-1, +1));
+    transform = glm::scale(transform, vec2(+1, -1));
+    transform = glm::scale(transform, 2.0f * renderer.scale / window_size);
+
+    auto previous_cursor = renderer.cursor;
+    renderer.cursor = Cursor::Normal;
+
+    auto size = window_size / renderer.scale;
+
+    GuiContext context = {
+        renderer,
+        state.shaders,
+        renderer.mouse,
+        transform,
+    };
 
     glDepthMask(false);
-    result.render(context);
+
+    auto&& element = Stack(debug_screen(state));
 
     if (state.in_title_menu) {
-        auto result = Container(
-            List::h()
-                .space()
-                .child(
-                    List::v()
-                        .space()
-                        .child(Text("OPEN GL RACER").scale(vec2(2)))
-                        .space()
-                        .child(Button(
-                            Text("PLAY").bounded({ 72, 18 }),
-                            [&] {
-                                state.in_title_menu = false;
-                                resetRunWithSelectedDifficulty(
-                                    state, state.track.getProfile()
-                                );
-                            }
-                        ).hover_bg(0xFF3A7BD5))
-                        .child(Button(
-                            Text(difficultyLabel(state.difficulty))
-                                .bounded({ 152, 18 }),
-                            [&] {
-                                state.difficulty =
-                                    nextDifficulty(state.difficulty);
-                            }
-                        ).hover_bg(0xFFD9822B))
-                        .space()
-                        .align(Alignment::Center)
-                        .spacing(8)
-                )
-                .space()
-        )
-                          .bg(0xE010151C);
-
-        result.render(context);
+        element = std::move(element).child(title_menu(state));
     }
 
     if (state.in_pause_menu) {
-        auto result = Container(
-            List::h()
-                .space()
-                .child(
-                    List::v()
-                        .space()
-                        .child(Text("MENU"))
-                        .space()
-                        .child(Button(
-                            Text("RESUME").bounded({ 76, 18 }),
-                            [&] { state.in_pause_menu = false; }
-                        ).hover_bg(0xFF3A7BD5))
-                        .child(Button(
-                            Text("QUIT GAME").bounded({ 96, 18 }),
-                            [&] {
-                                glfwSetWindowShouldClose(renderer.window, true);
-                            }
-                        ).hover_bg(0xFFB8333A))
-                        .space()
-                        .align(Alignment::Center)
-                        .spacing(8)
-                )
-                .space()
-        )
-                          .bg(0xE010151C);
-
-        result.render(context);
+        element = std::move(element).child(pause_menu(state));
     }
+
+    renderer.tree.diff(element);
+    element.measure(size, renderer.tree);
+    element.render(context, renderer.tree);
 
     if (renderer.cursor != previous_cursor) {
         GLFWcursor* cursor;
@@ -872,6 +810,9 @@ void game_gui(GameState& state, GuiRenderer& renderer, vec2 window_size) {
             break;
         case Hand:
             cursor = renderer.cursors[0];
+            break;
+        case ResizeH:
+            cursor = renderer.cursors[1];
             break;
         }
 
@@ -891,19 +832,13 @@ void render(GameState* state) {
     const mat4 view = camera.viewMatrix();
     const mat4 vp = projection * view;
 
-    Transform transform = { glm::vec3(0, 1, -1) };
-    state->shaderProgramOrange.use();
-    state->shaderProgramOrange.uniform("MVP", vp * transform.matrix());
-    state->VAOs[0].bind();
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-
-    transform = Transform{
+    Transform transform = {
         .position = car.getPosition(),
         .scale = car.getScale(),
         .rotation = car.getOrientation(),
     };
 
-    auto& lit = state->litShaderProgram;
+    auto& lit = state->shaders.lit;
     state->lighting.update(car);
 
     lit.use();
@@ -915,14 +850,14 @@ void render(GameState* state) {
 
     state->lighting.upload(lit);
 
-    state->car_texture.bind();
+    state->textures.dominus.bind();
     state->meshVAO.bind();
 
     const glm::mat4 carModel = transform.matrix();
 
-    state->lighting.uploadMaterial(state->litShaderProgram, materials::CAR);
-    state->lighting.setModel(state->litShaderProgram, carModel);
-    state->car_mesh.draw(state->meshVBO);
+    state->lighting.uploadMaterial(state->shaders.lit, materials::CAR);
+    state->lighting.setModel(state->shaders.lit, carModel);
+    state->meshes.dominus.draw(state->meshVBO);
 
     static constexpr std::array<vec2, 4> wheel_positions = {
         vec2(-1, -1),
@@ -931,7 +866,7 @@ void render(GameState* state) {
         vec2(-1, 1),
     };
 
-    state->tire_texture.bind();
+    state->textures.simple_tire.bind();
     const float steer_base = glm::radians(car.getWheelDirection() * 30.0f);
 
     for (int i = 0; i < 4; ++i) {
@@ -943,17 +878,13 @@ void render(GameState* state) {
                 0.0f,
                 1.7f * pos.y + 0.4f
             ),
-            .rotation = vec3(
-                0.0f,
-                is_front ? -steer_base : 0.0f,
-                0.0f
-            ),
+            .rotation = vec3(0.0f, is_front ? -steer_base : 0.0f, 0.0f),
             .parent = &transform,
         };
 
-        state->lighting.uploadMaterial(state->litShaderProgram, materials::CAR);
-        state->lighting.setModel(state->litShaderProgram, wheel.matrix());
-        state->wheel_mesh.draw(state->meshVBO);
+        state->lighting.uploadMaterial(state->shaders.lit, materials::CAR);
+        state->lighting.setModel(state->shaders.lit, wheel.matrix());
+        state->meshes.simple_tire.draw(state->meshVBO);
     }
 
     // Obstacles dans la portée d'affichage
@@ -966,20 +897,18 @@ void render(GameState* state) {
             continue;
         }
 
-        Texture2D* collisionTex =
-            obstacle->hasCollided() ? &state->rainbow_texture : nullptr;
-
         obstacle->draw(
-            state->litShaderProgram,
+            state->shaders.lit,
             vp,
             state->meshVBO,
-            collisionTex
+            state->textures,
+            state->meshes
         );
     }
 
-    state->track_texture.bind();
-    state->lighting.uploadMaterial(state->litShaderProgram, materials::ROAD);
-    state->lighting.setModel(state->litShaderProgram, glm::mat4(1.0f));
+    state->textures.ice_road.bind();
+    state->lighting.uploadMaterial(state->shaders.lit, materials::ROAD);
+    state->lighting.setModel(state->shaders.lit, glm::mat4(1.0f));
     state->trackVAO.bind();
     if (state->track_dirty) {
         state->trackVBO.data(state->track_data, GL_STATIC_DRAW);
@@ -1029,6 +958,7 @@ void update(GLFWwindow* window, GameState& state, float dt) {
     }
 
     state.renderer.press = controls.mouse_left && !state.controls.mouse_left;
+    state.renderer.hold = controls.mouse_left;
 
     if (controls.pause && !state.controls.pause && !state.in_title_menu) {
         state.in_pause_menu = !state.in_pause_menu;
@@ -1052,7 +982,6 @@ void update(GLFWwindow* window, GameState& state, float dt) {
     applyDifficultyToSpawner(state, dynParams);
 
     unsigned int previousSegment = car.getCursor().segment;
-
 
     float activeBoostMultiplier = 1.0f;
     glm::vec3 speed = car.getSpeed();
@@ -1080,7 +1009,6 @@ void update(GLFWwindow* window, GameState& state, float dt) {
         dynParams.speedMultiplier * activeBoostMultiplier
     );
 
-
     if (controls.reset) {
         car.respawn(state.track);
     }
@@ -1089,7 +1017,8 @@ void update(GLFWwindow* window, GameState& state, float dt) {
         glm::vec3 speed = car.getSpeed();
         bool boosted = false;
         for (const auto& obstacle : state.obstacles) {
-            if (auto* booster = dynamic_cast<BoosterObstacle*>(obstacle.get())) {
+            if (auto* booster =
+                    dynamic_cast<BoosterObstacle*>(obstacle.get())) {
                 if (booster->hasActiveBoost()) {
                     booster->applyActiveBoost(speed, dt);
                     boosted = true;

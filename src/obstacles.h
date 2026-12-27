@@ -1,21 +1,19 @@
 #pragma once
 
+#include "assets.hpp"
 #include "collision.hpp"
 #include "mesh.hpp"
-#include "path_utils.hpp"
 #include "track.h"
 #include "transform.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
+
 #include <functional>
-#include <limits>
+#include <glm/common.hpp>
 #include <memory>
 #include <random>
-#include <sstream>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -30,186 +28,11 @@ struct CarCollisionContext {
     bool& collided;
 };
 
-struct ObjBounds {
-    glm::vec3 min{0.0f};
-    glm::vec3 max{0.0f};
-    bool valid = false;
-
-    glm::vec3 size() const {
-        if (!valid) {
-            return glm::vec3(1.0f);
-        }
-        glm::vec3 d = max - min;
-        return glm::vec3(
-            std::max(d.x, 1e-5f),
-            std::max(d.y, 1e-5f),
-            std::max(d.z, 1e-5f)
-        );
-    }
-
-    glm::vec3 center() const {
-        return valid ? (0.5f * (min + max)) : glm::vec3(0.0f);
-    }
-
-    float maxExtent() const {
-        const glm::vec3 s = size();
-        return std::max({s.x, s.y, s.z});
-    }
-};
-
-struct ObstacleAssetSpec {
-    std::string objPath;
-    std::string pngPath;
-    bool flipPngY = true;
-};
-
-inline ObjBounds parseObjBounds(const std::string& resolvedObjPath) {
-    ObjBounds bounds;
-    std::ifstream file(resolvedObjPath);
-    if (!file.is_open()) {
-        return bounds;
-    }
-
-    glm::vec3 minV(std::numeric_limits<float>::max());
-    glm::vec3 maxV(std::numeric_limits<float>::lowest());
-    bool foundVertex = false;
-
-    std::string line;
-    while (std::getline(file, line)) {
-        // Ignore les lignes vides et ne lit que les sommets géométriques "v x y z"
-        if (line.size() < 2 || line[0] != 'v' || line[1] != ' ') {
-            continue;
-        }
-
-        std::istringstream iss(line.substr(2));
-        float x = 0.0f, y = 0.0f, z = 0.0f;
-        if (iss >> x >> y >> z &&
-            std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
-            minV.x = std::min(minV.x, x);
-            minV.y = std::min(minV.y, y);
-            minV.z = std::min(minV.z, z);
-
-            maxV.x = std::max(maxV.x, x);
-            maxV.y = std::max(maxV.y, y);
-            maxV.z = std::max(maxV.z, z);
-            foundVertex = true;
-        }
-    }
-
-    if (foundVertex) {
-        bounds.min = minV;
-        bounds.max = maxV;
-        bounds.valid = true;
-    }
-    return bounds;
-}
-
-class ObstacleAssetCache {
-public:
-    static ObstacleAssetCache& instance() {
-        static ObstacleAssetCache cache;
-        return cache;
-    }
-
-    Mesh& getMesh(const std::string& objPath) {
-        auto it = meshes_.find(objPath);
-        if (it == meshes_.end()) {
-            const std::string resolved = resolveAssetPath(objPath);
-            auto [inserted, _] = meshes_.emplace(
-                objPath, std::unique_ptr<Mesh>(new Mesh(Mesh::read(resolved)))
-            );
-            return *inserted->second;
-        }
-        return *it->second;
-    }
-
-    Texture2D& getTexture(const std::string& pngPath, bool flipY = true) {
-        const std::string key = pngPath + (flipY ? "#flipY" : "#noFlipY");
-        auto it = textures_.find(key);
-        if (it == textures_.end()) {
-            const std::string resolved = resolveAssetPath(pngPath);
-            auto [inserted, _] = textures_.emplace(
-                key,
-                std::unique_ptr<Texture2D>(
-                    new Texture2D(Texture2D::read(resolved, flipY))
-                )
-            );
-            return *inserted->second;
-        }
-        return *it->second;
-    }
-
-    const ObjBounds& getObjBounds(const std::string& objPath) {
-        auto it = bounds_.find(objPath);
-        if (it == bounds_.end()) {
-            const std::string resolved = resolveAssetPath(objPath);
-            auto [inserted, _] = bounds_.emplace(objPath, parseObjBounds(resolved));
-            return inserted->second;
-        }
-        return it->second;
-    }
-
-    void clear() {
-        meshes_.clear();
-        bounds_.clear();
-        textures_.clear();
-    }
-
-private:
-    ObstacleAssetCache() = default;
-
-    static std::string resolveAssetPath(const std::string& path) {
-        if (path.empty()) {
-            return path;
-        }
-        return path_utils::assetPath(path).string();
-    }
-
-    std::unordered_map<std::string, std::unique_ptr<Mesh>> meshes_;
-    std::unordered_map<std::string, ObjBounds> bounds_;
-    std::unordered_map<std::string, std::unique_ptr<Texture2D>> textures_;
-};
+struct ObstacleAssetSpec {};
 
 class Obstacle {
-public:
+  public:
     virtual ~Obstacle() = default;
-
-    const std::string& objPath() const { return assets_.objPath; }
-    const std::string& texturePath() const { return assets_.pngPath; }
-    const ObstacleAssetSpec& assetSpec() const { return assets_; }
-
-    Mesh& mesh() const {
-        return ObstacleAssetCache::instance().getMesh(assets_.objPath);
-    }
-
-    const ObjBounds& objBounds() const {
-        return ObstacleAssetCache::instance().getObjBounds(assets_.objPath);
-    }
-
-    Texture2D& texture() const {
-        return ObstacleAssetCache::instance().getTexture(
-            assets_.pngPath, assets_.flipPngY
-        );
-    }
-
-    void setAssets(ObstacleAssetSpec assets) {
-        assets_ = std::move(assets);
-        reloadResources();
-        onAssetsChanged(assets_);
-    }
-
-    void setObjPath(std::string path) {
-        assets_.objPath = std::move(path);
-        if (!assets_.objPath.empty()) {
-            ObstacleAssetCache::instance().getObjBounds(assets_.objPath);
-        }
-        onAssetsChanged(assets_);
-    }
-
-    void setTexturePath(std::string path) {
-        assets_.pngPath = std::move(path);
-        onAssetsChanged(assets_);
-    }
 
     virtual bool checkAndHandleCollision(CarCollisionContext& ctx) {
         if (!collider_) {
@@ -241,30 +64,22 @@ public:
         ShaderProgram& shader,
         const glm::mat4& vp,
         VBO& vbo,
-        Texture2D* overrideTexture = nullptr
+        const assets::Textures& textures,
+        const assets::Meshes& meshes
     ) const = 0;
 
-    virtual AudioBuffer const& get_sound(const AudioManagerBuffers& buffers) {
-        return buffers.bumper;
+    virtual AudioBuffer const& get_sound(const assets::Sounds& sounds) {
+        return sounds.bumper;
     }
 
     void setTrackDistance(float distance) { trackDistance_ = distance; }
     float getTrackDistance() const { return trackDistance_; }
 
-protected:
+  protected:
     Obstacle(std::shared_ptr<Collider> collider, ObstacleAssetSpec assets)
-        : collider_(std::move(collider)),
-        assets_(std::move(assets)) {
-        if (!assets_.objPath.empty()) {
-            ObstacleAssetCache::instance().getObjBounds(assets_.objPath);
-        }
-    }
+        : collider_(std::move(collider)), assets_(std::move(assets)) {}
 
-    void reloadResources() {
-        if (!assets_.objPath.empty()) {
-            ObstacleAssetCache::instance().getObjBounds(assets_.objPath);
-        }
-    }
+    void reloadResources() {}
 
     virtual void onCollision(
         const Collision<3>& hit,
@@ -274,8 +89,6 @@ protected:
         ctx.speed = hit.speed;
     }
 
-    virtual void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) {}
-
     std::shared_ptr<Collider> collider_;
     ObstacleAssetSpec assets_;
     bool lastCollision_ = false;
@@ -283,35 +96,24 @@ protected:
 };
 
 class BouncySphereObstacle final : public Obstacle {
-public:
-    static inline const std::string kDefaultObjPath = "assets/sphere.obj";
-    static inline const std::string kDefaultPngPath = "assets/bouncy_sphere.png";
-
+  public:
     BouncySphereObstacle(
         const glm::vec3& position,
         const glm::quat& orientation,
         float radius,
         float restitution,
-        std::string objPath = kDefaultObjPath,
-        std::string pngPath = kDefaultPngPath
+        const ObjBounds& bounds
     )
-        : Obstacle(
-              nullptr,
-              ObstacleAssetSpec{
-                  .objPath = std::move(objPath),
-                  .pngPath = std::move(pngPath),
-                  .flipPngY = true,
-              }
-          ),
-          position_(position), orientation_(orientation), radius_(radius),
-          restitution_(restitution) {
-        rebuildColliderFromObj();
+        : Obstacle(nullptr, {}), position_(position), orientation_(orientation),
+          radius_(radius), restitution_(restitution) {
+        rebuildColliderFromBounds(bounds);
     }
 
     bool checkAndHandleCollision(CarCollisionContext& ctx) override {
         bounce_time = std::max(bounce_time - 1, 0);
-        if (lastCollision_) bounce_time = 30;
-        
+        if (lastCollision_)
+            bounce_time = 30;
+
         return this->Obstacle::checkAndHandleCollision(ctx);
     }
 
@@ -319,49 +121,42 @@ public:
         ShaderProgram& shader,
         const glm::mat4& vp,
         VBO& vbo,
-        Texture2D* overrideTexture = nullptr
+        const assets::Textures& textures,
+        const assets::Meshes& meshes
     ) const override {
-        Texture2D& tex = overrideTexture ? *overrideTexture : texture();
-        tex.bind();
+        auto& mesh = meshes.tires_stack;
 
-        const ObjBounds& bounds = objBounds();
-        const float maxExtent = std::max(bounds.maxExtent(), 1e-5f);
+        auto& bounds = mesh.bounds;
         // Met la plus grande dimension du .obj à un diamètre de 2 * radius_
-        const float meshScale = (2.0f * radius_) / maxExtent
-            * (pow((f32) bounce_time / 30, 2) * 0.5f + 1.0f);
+        const float meshScale = (2.0f * radius_) / bounds.max_extent() *
+                                (pow((f32) bounce_time / 30, 2) * 0.5f + 1.0f);
 
-        const glm::vec3 worldCenter =
-            position_ + (bounds.center() * meshScale);
+        const glm::vec3 worldCenter = position_ + (bounds.center() * meshScale);
         const glm::vec3 meshOrigin =
             worldCenter - (bounds.center() * meshScale);
 
-        Transform transform{
-            .position = meshOrigin,
+        Transform transform{ .position = meshOrigin,
             .scale = glm::vec3(meshScale),
-            .rotation = orientation_
-        };
+            .rotation = orientation_ };
         const glm::mat4 model = transform.matrix();
         shader.uniform("viewProj", vp);
         shader.uniform("model", model);
         shader.uniform(
-            "normalMatrix",
-            glm::transpose(glm::inverse(glm::mat3(model)))
+            "normalMatrix", glm::transpose(glm::inverse(glm::mat3(model)))
         );
-        mesh().draw(vbo);
+
+        textures.tires_stack.bind();
+        mesh.draw(vbo);
     }
 
-  protected:
-    void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) override {
-        rebuildColliderFromObj();
-    }
-
-private:
-    void rebuildColliderFromObj() {
-        const ObjBounds& bounds = objBounds();
-        const float maxExtent = std::max(bounds.maxExtent(), 1e-5f);
+  private:
+    void rebuildColliderFromBounds(const ObjBounds& bounds) {
+        const float maxExtent = std::max(bounds.max_extent(), 1e-5f);
         const float meshScale = (2.0f * radius_) / maxExtent;
-        const glm::vec3 worldCenter = position_ + orientation_ * (bounds.center() * meshScale);
-        collider_ = std::make_shared<Sphere>(worldCenter, radius_, restitution_);
+        const glm::vec3 worldCenter =
+            position_ + orientation_ * (bounds.center() * meshScale);
+        collider_ =
+            std::make_shared<Sphere>(worldCenter, radius_, restitution_);
     }
 
     glm::vec3 position_;
@@ -372,41 +167,30 @@ private:
 };
 
 class BarrierBoxObstacle final : public Obstacle {
-public:
-    static inline const std::string kDefaultObjPath = "assets/cross_block.obj";
-    static inline const std::string kDefaultPngPath = "assets/cross_block.png";
-
+  public:
     BarrierBoxObstacle(
         const glm::vec3& groundPosition,
         const glm::vec3& desiredSize,
         const glm::quat& orientation,
         float restitution,
-        std::string objPath = kDefaultObjPath,
-        std::string pngPath = kDefaultPngPath
+        const ObjBounds& bounds
     )
-        : Obstacle(
-              nullptr,
-              ObstacleAssetSpec{
-                  .objPath = std::move(objPath),
-                  .pngPath = std::move(pngPath),
-                  .flipPngY = true,
-              }
-          ),
-          groundPosition_(groundPosition), desiredSize_(desiredSize),
-          orientation_(orientation), restitution_(restitution) {
-        rebuildColliderFromObj();
+        : Obstacle(nullptr, {}), groundPosition_(groundPosition),
+          desiredSize_(desiredSize), orientation_(orientation),
+          restitution_(restitution) {
+        rebuildColliderFromBounds(bounds);
     }
 
     void draw(
         ShaderProgram& shader,
         const glm::mat4& vp,
         VBO& vbo,
-        Texture2D* overrideTexture = nullptr
+        const assets::Textures& textures,
+        const assets::Meshes& meshes
     ) const override {
-        Texture2D& tex = overrideTexture ? *overrideTexture : texture();
-        tex.bind();
+        auto& mesh = meshes.cross_block;
+        auto& bounds = mesh.bounds;
 
-        const ObjBounds& bounds = objBounds();
         const glm::vec3 meshScale = computeMeshScale(bounds);
         const glm::vec3 meshOrigin = computeMeshOrigin(bounds, meshScale);
 
@@ -419,18 +203,14 @@ public:
         shader.uniform("viewProj", vp);
         shader.uniform("model", model);
         shader.uniform(
-            "normalMatrix",
-            glm::transpose(glm::inverse(glm::mat3(model)))
+            "normalMatrix", glm::transpose(glm::inverse(glm::mat3(model)))
         );
-        mesh().draw(vbo);
+
+        textures.cross_block.bind();
+        mesh.draw(vbo);
     }
 
-  protected:
-    void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) override {
-        rebuildColliderFromObj();
-    }
-
-private:
+  private:
     glm::vec3 computeMeshScale(const ObjBounds& bounds) const {
         const glm::vec3 rawSize = bounds.size();
         return glm::vec3(
@@ -444,17 +224,15 @@ private:
         const ObjBounds& bounds,
         const glm::vec3& meshScale
     ) const {
-        // Aligne le centre X/Z et la base Y (min.y) de la bounding box du .obj sur groundPosition_
+        // Aligne le centre X/Z et la base Y (min.y) de la bounding box du .obj
+        // sur groundPosition_
         const glm::vec3 localBaseAnchor(
-            bounds.center().x,
-            bounds.min.y,
-            bounds.center().z
+            bounds.center().x, bounds.min.y, bounds.center().z
         );
         return groundPosition_ - (orientation_ * (localBaseAnchor * meshScale));
     }
 
-    void rebuildColliderFromObj() {
-        const ObjBounds& bounds = objBounds();
+    void rebuildColliderFromBounds(const ObjBounds& bounds) {
         const glm::vec3 meshScale = computeMeshScale(bounds);
         const glm::vec3 meshOrigin = computeMeshOrigin(bounds, meshScale);
 
@@ -464,10 +242,7 @@ private:
             meshOrigin + (orientation_ * (bounds.center() * meshScale));
 
         collider_ = std::make_shared<Box>(
-            worldBoxCenter,
-            boxSize,
-            orientation_,
-            restitution_
+            worldBoxCenter, boxSize, orientation_, restitution_
         );
     }
 
@@ -477,11 +252,9 @@ private:
     float restitution_;
 };
 
-
 class BoosterObstacle final : public Obstacle {
-public:
+  public:
     static inline const std::string kDefaultObjPath = "assets/booster.obj";
-    static inline const std::string kDefaultPngPath = "assets/booster.png";
 
     BoosterObstacle(
         const glm::vec3& groundPosition,
@@ -490,29 +263,17 @@ public:
         float boostSpeed,
         float boostDuration = 0.65f,
         float accelRate = 14.0f,
-        std::string objPath = kDefaultObjPath,
-        std::string pngPath = kDefaultPngPath
+        const ObjBounds& bounds = {}
     )
-        : Obstacle(
-              nullptr,
-              ObstacleAssetSpec{
-                  .objPath = std::move(objPath),
-                  .pngPath = std::move(pngPath),
-                  .flipPngY = true,
-              }
-          ),
-          groundPosition_(groundPosition),
-          desiredSize_(desiredSize),
-          orientation_(orientation),
+        : Obstacle(nullptr, {}), groundPosition_(groundPosition),
+          desiredSize_(desiredSize), orientation_(orientation),
           boostSpeed_(boostSpeed),
           boostDuration_(std::max(0.05f, boostDuration)),
           accelRate_(std::max(0.1f, accelRate)) {
-        rebuildColliderFromObj();
+        rebuildColliderFromBounds(bounds);
     }
 
-    bool hasActiveBoost() const {
-        return remainingTime_ > 0.0f;
-    }
+    bool hasActiveBoost() const { return remainingTime_ > 0.0f; }
 
     float activeBoostStrength() const {
         return remainingTime_ > 0.0f ? boostSpeed_ : 0.0f;
@@ -521,9 +282,8 @@ public:
     glm::vec3 boostDirection() const {
         const glm::vec3 rawDir = orientation_ * glm::vec3(0.0f, 0.0f, -1.0f);
         const float rawLen2 = glm::dot(rawDir, rawDir);
-        return rawLen2 > 1e-8f
-                   ? (rawDir / std::sqrt(rawLen2))
-                   : glm::vec3(0.0f, 0.0f, -1.0f);
+        return rawLen2 > 1e-8f ? (rawDir / std::sqrt(rawLen2))
+                               : glm::vec3(0.0f, 0.0f, -1.0f);
     }
 
     void applyActiveBoost(glm::vec3& speed, float dt) {
@@ -555,12 +315,11 @@ public:
         ShaderProgram& shader,
         const glm::mat4& vp,
         VBO& vbo,
-        Texture2D* overrideTexture = nullptr
+        const assets::Textures& textures,
+        const assets::Meshes& meshes
     ) const override {
-        Texture2D& tex = overrideTexture ? *overrideTexture : texture();
-        tex.bind();
-
-        const ObjBounds& bounds = objBounds();
+        auto& mesh = meshes.booster;
+        auto& bounds = mesh.bounds;
         const glm::vec3 meshScale = computeMeshScale(bounds);
         const glm::vec3 meshOrigin = computeMeshOrigin(bounds, meshScale);
 
@@ -573,14 +332,15 @@ public:
         shader.uniform("viewProj", vp);
         shader.uniform("model", model);
         shader.uniform(
-            "normalMatrix",
-            glm::transpose(glm::inverse(glm::mat3(model)))
+            "normalMatrix", glm::transpose(glm::inverse(glm::mat3(model)))
         );
-        mesh().draw(vbo);
+
+        textures.booster.bind();
+        mesh.draw(vbo);
     }
 
-    AudioBuffer const& get_sound(const AudioManagerBuffers& buffers) override {
-        return buffers.boost;
+    AudioBuffer const& get_sound(const assets::Sounds& sounds) override {
+        return sounds.boost;
     }
 
   protected:
@@ -593,11 +353,7 @@ public:
         remainingTime_ = boostDuration_;
     }
 
-    void onAssetsChanged(const ObstacleAssetSpec& /*assets*/) override {
-        rebuildColliderFromObj();
-    }
-
-private:
+  private:
     glm::vec3 computeMeshScale(const ObjBounds& bounds) const {
         const glm::vec3 rawSize = bounds.size();
         return glm::vec3(
@@ -612,15 +368,12 @@ private:
         const glm::vec3& meshScale
     ) const {
         const glm::vec3 localBaseAnchor(
-            bounds.center().x,
-            bounds.min.y,
-            bounds.center().z
+            bounds.center().x, bounds.min.y, bounds.center().z
         );
         return groundPosition_ - (orientation_ * (localBaseAnchor * meshScale));
     }
 
-    void rebuildColliderFromObj() {
-        const ObjBounds& bounds = objBounds();
+    void rebuildColliderFromBounds(ObjBounds bounds) {
         const glm::vec3 meshScale = computeMeshScale(bounds);
         const glm::vec3 meshOrigin = computeMeshOrigin(bounds, meshScale);
 
@@ -631,12 +384,8 @@ private:
             meshOrigin + (orientation_ * (bounds.center() * meshScale)) +
             (orientation_ * glm::vec3(0.0f, 0.5f * boxSize.y, 0.0f));
 
-        collider_ = std::make_shared<Box>(
-            worldBoxCenter,
-            boxSize,
-            orientation_,
-            0.0f
-        );
+        collider_ =
+            std::make_shared<Box>(worldBoxCenter, boxSize, orientation_, 0.0f);
     }
 
     glm::vec3 groundPosition_;
@@ -652,17 +401,17 @@ private:
 struct ObstacleBlueprint {
     float weight = 1.0f;
     float heightOffset = 0.0f;
-    int wallCount = 1;      // 1 = obstacle simple, >1 = mur orthogonal côte à côte
-    float wallStep = 0.0f;   // espace supplémentaire entre deux éléments côte à côte
+    int wallCount = 1; // 1 = obstacle simple, >1 = mur orthogonal côte à côte
+    float wallStep =
+        0.0f; // espace supplémentaire entre deux éléments côte à côte
     float wallGap = 0.0f;
-    std::function<std::shared_ptr<Obstacle>(
-        const glm::vec3& worldPos,
-        const glm::quat& worldRot
-    )> create;
+    std::function<std::shared_ptr<
+        Obstacle>(const glm::vec3& worldPos, const glm::quat& worldRot)>
+        create;
 };
 
 class SegmentObstacleSpawner {
-public:
+  public:
     SegmentObstacleSpawner(
         std::vector<ObstacleBlueprint> blueprints,
         float spacing,
@@ -671,24 +420,16 @@ public:
         float gaussianSigmaRatio = 0.35f,
         float jitterRatio = 0.0f
     )
-        : blueprints_(std::move(blueprints)),
-          spacing_(std::max(0.1f, spacing)),
-          halfWidth_(halfWidth),
-          edgeMargin_(edgeMargin),
+        : blueprints_(std::move(blueprints)), spacing_(std::max(0.1f, spacing)),
+          halfWidth_(halfWidth), edgeMargin_(edgeMargin),
           gaussianSigmaRatio_(gaussianSigmaRatio),
           jitterRatio_(std::clamp(jitterRatio, 0.0f, 0.45f)) {}
 
-    void setSpacing(float spacing) {
-        spacing_ = std::max(0.1f, spacing);
-    }
+    void setSpacing(float spacing) { spacing_ = std::max(0.1f, spacing); }
 
-    float spacing() const {
-        return spacing_;
-    }
+    float spacing() const { return spacing_; }
 
-    std::vector<ObstacleBlueprint>& blueprints() {
-        return blueprints_;
-    }
+    std::vector<ObstacleBlueprint>& blueprints() { return blueprints_; }
 
     const std::vector<ObstacleBlueprint>& blueprints() const {
         return blueprints_;
@@ -725,8 +466,10 @@ public:
         const float segmentStartGlobal = placedSegment.distanceFromStart;
         const float segmentEndGlobal = segmentStartGlobal + totalLength;
 
-        const float minGlobal = segmentStartGlobal + std::min(totalLength * 0.05f, spacing_ * 0.5f);
-        const float maxGlobal = segmentEndGlobal - std::min(totalLength * 0.05f, spacing_ * 0.5f);
+        const float minGlobal =
+            segmentStartGlobal + std::min(totalLength * 0.05f, spacing_ * 0.5f);
+        const float maxGlobal =
+            segmentEndGlobal - std::min(totalLength * 0.05f, spacing_ * 0.5f);
 
         if (nextGlobalDistance_ < minGlobal) {
             const float offsetFromMin = minGlobal - nextGlobalDistance_;
@@ -742,24 +485,35 @@ public:
         for (const auto& bp : blueprints_) {
             weights.push_back(bp.weight);
         }
-        std::discrete_distribution<size_t> blueprintDist(weights.begin(), weights.end());
+        std::discrete_distribution<size_t> blueprintDist(
+            weights.begin(), weights.end()
+        );
 
-        std::uniform_real_distribution<float> jitterDist(-spacing_ * jitterRatio_, spacing_ * jitterRatio_);
+        std::uniform_real_distribution<float> jitterDist(
+            -spacing_ * jitterRatio_, spacing_ * jitterRatio_
+        );
 
-        const float maxLateral = std::max(0.1f, halfWidth_ - edgeMargin_) * 0.95f;
+        const float maxLateral =
+            std::max(0.1f, halfWidth_ - edgeMargin_) * 0.95f;
 
         while (nextGlobalDistance_ <= maxGlobal) {
-            float candidateGlobal = nextGlobalDistance_ + (jitterRatio_ > 0.0f ? jitterDist(rng_) : 0.0f);
-            candidateGlobal = std::clamp(candidateGlobal, segmentStartGlobal, segmentEndGlobal);
+            float candidateGlobal =
+                nextGlobalDistance_ +
+                (jitterRatio_ > 0.0f ? jitterDist(rng_) : 0.0f);
+            candidateGlobal = std::clamp(
+                candidateGlobal, segmentStartGlobal, segmentEndGlobal
+            );
 
             const float localDist = candidateGlobal - segmentStartGlobal;
-            const TrackNode sampledLocal = interpolateNodeAtDistance(nodes, localDist);
+            const TrackNode sampledLocal =
+                interpolateNodeAtDistance(nodes, localDist);
             const TrackNode worldNode = placedSegment.nodeToWorld(sampledLocal);
 
             const auto& bp = blueprints_[blueprintDist(rng_)];
 
             glm::vec3 fwd = glm::normalize(worldNode.forward);
-            glm::vec3 up = worldNode.tiltedUp - fwd * glm::dot(worldNode.tiltedUp, fwd);
+            glm::vec3 up =
+                worldNode.tiltedUp - fwd * glm::dot(worldNode.tiltedUp, fwd);
             if (glm::dot(up, up) < 1e-8f) {
                 up = worldNode.baseUp - fwd * glm::dot(worldNode.baseUp, fwd);
             }
@@ -769,27 +523,29 @@ public:
             up = glm::normalize(glm::cross(right, fwd));
 
             const int count = std::clamp(bp.wallCount, 1, 5);
-            const float lateralCenter = std::clamp(
-                lateralGaussianDist(rng_),
-                -maxLateral,
-                maxLateral
-            );
+            const float lateralCenter =
+                std::clamp(lateralGaussianDist(rng_), -maxLateral, maxLateral);
 
-            // Espacement orthogonal entre éléments côte à côte (ex: diamètre ~1.0f + wallGap)
+            // Espacement orthogonal entre éléments côte à côte (ex: diamètre
+            // ~1.0f + wallGap)
             const float elementStep = std::max(0.05f, bp.wallStep + bp.wallGap);
-            const float totalWallWidth = static_cast<float>(count - 1) * elementStep;
+            const float totalWallWidth =
+                static_cast<float>(count - 1) * elementStep;
             const float startLateral = lateralCenter - 0.5f * totalWallWidth;
 
             for (int k = 0; k < count; ++k) {
-                float lateralOffset = startLateral + static_cast<float>(k) * elementStep;
-                lateralOffset = std::clamp(lateralOffset, -maxLateral, maxLateral);
+                float lateralOffset =
+                    startLateral + static_cast<float>(k) * elementStep;
+                lateralOffset =
+                    std::clamp(lateralOffset, -maxLateral, maxLateral);
 
-                const float profileHeight = sampleProfileY(profile, lateralOffset);
-                glm::vec2 profileNormalLocal = sampleProfileNormal(profile, lateralOffset);
+                const float profileHeight =
+                    sampleProfileY(profile, lateralOffset);
+                glm::vec2 profileNormalLocal =
+                    sampleProfileNormal(profile, lateralOffset);
 
                 glm::vec3 profileNormalWorld = glm::normalize(
-                    right * profileNormalLocal.x +
-                    up * profileNormalLocal.y
+                    right * profileNormalLocal.x + up * profileNormalLocal.y
                 );
 
                 glm::vec3 spawnForward = glm::cross(profileNormalWorld, right);
@@ -797,14 +553,18 @@ public:
                     spawnForward = glm::cross(up, profileNormalWorld);
                 }
                 spawnForward = glm::normalize(spawnForward);
-                const glm::vec3 spawnRight = glm::normalize(glm::cross(spawnForward, profileNormalWorld));
+                const glm::vec3 spawnRight = glm::normalize(
+                    glm::cross(spawnForward, profileNormalWorld)
+                );
 
-                const glm::mat3 rotMatrix(-spawnRight, profileNormalWorld, spawnForward);
+                const glm::mat3 rotMatrix(
+                    -spawnRight, profileNormalWorld, spawnForward
+                );
                 const glm::quat spawnRot = glm::quat_cast(rotMatrix);
 
-                const glm::vec3 spawnPos = worldNode.position
-                                        + right * lateralOffset
-                                        + up * (profileHeight + bp.heightOffset);
+                const glm::vec3 spawnPos =
+                    worldNode.position + right * lateralOffset +
+                    up * (profileHeight + bp.heightOffset);
 
                 auto obstacle = bp.create(spawnPos, spawnRot);
                 obstacle->setTrackDistance(candidateGlobal);
@@ -815,11 +575,9 @@ public:
         }
     }
 
-    void reset() {
-        nextGlobalDistance_ = 0.0f;
-    }
+    void reset() { nextGlobalDistance_ = 0.0f; }
 
-private:
+  private:
     static TrackNode interpolateNodeAtDistance(
         const std::vector<TrackNode>& nodes,
         float distance
@@ -836,14 +594,24 @@ private:
             const float d1 = nodes[i + 1].distance;
             if (d0 <= distance && distance <= d1) {
                 const float span = d1 - d0;
-                const float alpha = (span > 1e-6f) ? (distance - d0) / span : 0.0f;
+                const float alpha =
+                    (span > 1e-6f) ? (distance - d0) / span : 0.0f;
 
                 TrackNode result = nodes[i];
-                result.position = glm::mix(nodes[i].position, nodes[i + 1].position, alpha);
-                result.forward = glm::normalize(glm::mix(nodes[i].forward, nodes[i + 1].forward, alpha));
-                result.tiltedUp = glm::normalize(glm::mix(nodes[i].tiltedUp, nodes[i + 1].tiltedUp, alpha));
-                result.tiltedUp = glm::normalize(result.tiltedUp - result.forward * glm::dot(result.tiltedUp, result.forward));
-                result.right = glm::normalize(glm::cross(result.forward, result.tiltedUp));
+                result.position =
+                    glm::mix(nodes[i].position, nodes[i + 1].position, alpha);
+                result.forward = glm::normalize(
+                    glm::mix(nodes[i].forward, nodes[i + 1].forward, alpha)
+                );
+                result.tiltedUp = glm::normalize(
+                    glm::mix(nodes[i].tiltedUp, nodes[i + 1].tiltedUp, alpha)
+                );
+                result.tiltedUp = glm::normalize(
+                    result.tiltedUp -
+                    result.forward * glm::dot(result.tiltedUp, result.forward)
+                );
+                result.right =
+                    glm::normalize(glm::cross(result.forward, result.tiltedUp));
                 result.distance = distance;
                 return result;
             }
@@ -864,7 +632,9 @@ private:
             if ((x0 <= x && x <= x1) || (x1 <= x && x <= x0)) {
                 const float dx = x1 - x0;
                 const float t = (std::abs(dx) > 1e-6f) ? (x - x0) / dx : 0.0f;
-                return glm::mix(points[i].position.y, points[i + 1].position.y, t);
+                return glm::mix(
+                    points[i].position.y, points[i + 1].position.y, t
+                );
             }
         }
 
@@ -873,7 +643,8 @@ private:
 
     static glm::vec2 sampleProfileNormal(const TrackProfile& profile, float x) {
         const auto& points = profile.getPoints();
-        if (points.empty()) return glm::vec2(0, 1);
+        if (points.empty())
+            return glm::vec2(0, 1);
 
         for (size_t i = 0; i + 1 < points.size(); ++i) {
             const float x0 = points[i].position.x;
@@ -884,7 +655,7 @@ private:
                 return glm::mix(points[i].normal, points[i + 1].normal, t);
             }
         }
-        
+
         return points.front().normal;
     }
 
@@ -895,5 +666,5 @@ private:
     float gaussianSigmaRatio_;
     float jitterRatio_;
     float nextGlobalDistance_ = 0.0f;
-    std::mt19937 rng_{std::random_device{}()};
+    std::mt19937 rng_{ std::random_device{}() };
 };

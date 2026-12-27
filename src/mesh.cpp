@@ -4,19 +4,23 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
-Mesh Mesh::read(std::string path) {
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(
-        path,
-        aiProcess_Triangulate | aiProcess_FlipUVs |
-            aiProcess_JoinIdenticalVertices
-    );
-
+Mesh read_scene(const aiScene* scene) {
     std::vector<f32> data;
     std::vector<u32> indices;
+    ObjBounds bounds = {
+        glm::vec3(-0.5),
+        glm::vec3(+0.5),
+    };
+
     for (int i = 0; i < scene->mNumMeshes; i++) {
         const aiMesh* mesh = scene->mMeshes[i];
         const uint32_t baseVertex = static_cast<uint32_t>(data.size() / 11);
+
+        auto vec = mesh->mAABB.mMin;
+        bounds.min = { vec.x, vec.y, vec.z };
+
+        vec = mesh->mAABB.mMax;
+        bounds.max = { vec.x, vec.y, vec.z };
 
         for (unsigned int j = 0; j < mesh->mNumVertices; j++) {
             const aiVector3D position = mesh->mVertices[j];
@@ -54,7 +58,31 @@ Mesh Mesh::read(std::string path) {
     return Mesh{
         std::move(data),
         std::move(indices),
+        bounds,
     };
+}
+
+Mesh Mesh::read(std::string path) {
+    Assimp::Importer importer;
+    auto scene = importer.ReadFile(
+        path,
+        aiProcess_Triangulate | aiProcess_FlipUVs |
+            aiProcess_JoinIdenticalVertices | aiProcess_GenBoundingBoxes
+    );
+
+    return read_scene(scene);
+}
+
+Mesh Mesh::read(std::span<const u8> data) {
+    Assimp::Importer importer;
+    auto scene = importer.ReadFileFromMemory(
+        data.data(),
+        data.size(),
+        aiProcess_Triangulate | aiProcess_FlipUVs |
+            aiProcess_JoinIdenticalVertices | aiProcess_GenBoundingBoxes
+    );
+
+    return read_scene(scene);
 }
 
 void Mesh::draw(VBO& vbo) const {

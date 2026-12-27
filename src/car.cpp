@@ -121,7 +121,7 @@ void Car::move(
             speed += orientation * vec3(0, 1, 0) * 0.25f;
             on_floor = false;
 
-            audio.sources.other.play(audio.buffers.jump);
+            audio.sources.other.play(audio.sounds.jump);
         } else if (jump_state == 1) {
             rotation_speed =
                 glm::vec2(-controls.horizontal, -controls.vertical);
@@ -155,7 +155,7 @@ void Car::move(
                 speed = up * 0.25f;
             }
 
-            audio.sources.other.play(audio.buffers.jump, 0.75);
+            audio.sources.other.play(audio.sounds.jump, 0.75);
         }
     }
 
@@ -208,7 +208,7 @@ void Car::move(
 
             slide_time = 20 * glm::length(speed) / max_speed;
             if (audio.sources.other.state() != AudioSourceState::PLAYING) {
-                audio.sources.other.play(obstacle->get_sound(audio.buffers));
+                audio.sources.other.play(obstacle->get_sound(audio.sounds));
             }
         }
     }
@@ -227,7 +227,7 @@ void Car::move(
                    track_contact.distance < 1e-3f && prev_distance >= 0);
 
     if (!prev_on_floor && on_floor) {
-        audio.sources.other.play(audio.buffers.land);
+        audio.sources.other.play(audio.sounds.land);
     }
 
     if (!on_floor) {
