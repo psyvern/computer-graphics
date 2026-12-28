@@ -430,7 +430,9 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 
 	glm::vec3 diff = localPosition - pos;
 	glm::vec2 localPositionProfile(glm::dot(diff, right), glm::dot(diff, up));
-	ProfileContact profileContact = profile.getProfileContact(localPositionProfile);
+
+	auto profile = (*currentSegment).profile;
+	ProfileContact profileContact = profile->getProfileContact(localPositionProfile);
 
     auto normal = glm::vec3(
         (*currentSegment).toWorld *
@@ -469,36 +471,51 @@ TrackContact Track::locate(const glm::vec3& position, TrackCursor& cursor) const
 
 std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh(const TrackCursor& cursor) const {
 	std::vector<TrackNode> nodes;
+	std::vector<float> mesh_vertex_data;
+	std::vector<unsigned int> mesh_index_data;
 
-	unsigned int currentSegment = cursor.segment;
-	unsigned int forwardOffset = 1, backwardsOffset = 1;
+	const int currentSegmentIdx = static_cast<int>(cursor.segment);
+	const int forwardOffset = 1, backwardsOffset = 1;
 
-	int start = std::max(static_cast<int>(currentSegment - backwardsOffset), 0);
-	int end = std::min(static_cast<int>(placedSegments.size()) - 1, static_cast<int>(currentSegment + forwardOffset));
+	const int start = std::max(currentSegmentIdx - backwardsOffset, 0);
+	const int end = std::min(static_cast<int>(placedSegments.size()) - 1, currentSegmentIdx + forwardOffset);
+
+	unsigned int vertexOffset = 0;
 
 	for (int i = start; i <= end; i++) {
-		const std::vector<TrackNode>& currentNodes = placedSegments.at(i).segment->getNodes();
+		nodes.clear();
+
+		const PlacedSegment& currentSegment = placedSegments.at(i);
+
+		const std::vector<TrackNode>& currentNodes = currentSegment.segment->getNodes();
 		for (int j = 0; j < currentNodes.size(); j++) {
-			nodes.push_back(placedSegments.at(i).nodeToWorld(currentNodes[j]));
+			nodes.push_back(currentSegment.nodeToWorld(currentNodes[j]));
 		}
-	}
 
-	TrackMesh mesh(nodes, profile);
-	std::vector<float> data;
+		TrackMesh mesh(nodes, *currentSegment.profile);
 
-	data.reserve(mesh.getVertices().size() * 11);
-	for (const TrackVertex& v : mesh.getVertices()) {
-		data.insert(data.end(), {
-			v.position.x, v.position.y, v.position.z,
-			1.0f, 1.0f, 1.0f,
-			v.uv.x, v.uv.y,
-			v.normal.x, v.normal.y, v.normal.z
-		});
+		mesh_vertex_data.reserve(mesh.getVertices().size() * 11);
+		for (const TrackVertex& v : mesh.getVertices()) {
+			mesh_vertex_data.insert(mesh_vertex_data.end(), {
+				v.position.x, v.position.y, v.position.z,
+				1.0f, 1.0f, 1.0f,
+				v.uv.x, v.uv.y,
+				v.normal.x, v.normal.y, v.normal.z
+			});
+		}
+
+		mesh_index_data.reserve(mesh.getIndices().size());
+		for (const unsigned int& idx : mesh.getIndices()) {
+			mesh_index_data.insert(mesh_index_data.end(), idx + vertexOffset);
+		}
+
+		vertexOffset += mesh.getVertices().size();
 	}
-	return std::make_tuple(std::move(data), mesh.getIndices());
+	
+	return std::make_tuple(std::move(mesh_vertex_data), std::move(mesh_index_data));
 }
 
-void Track::append(std::shared_ptr<const TrackSegment> segment) {
+void Track::append(std::shared_ptr<const TrackSegment> segment, std::shared_ptr<const TrackProfile> profile) {
 	glm::mat4 toWorld;
 	float distanceFromStart;
 
@@ -532,17 +549,25 @@ void Track::append(std::shared_ptr<const TrackSegment> segment) {
 		distanceFromStart = prev.distanceFromStart + prev.segment->getNodes().back().distance;
 	}
 
-	placedSegments.push_back({
-		nextId++,
-		segment,
-		toWorld,
-		inverse(toWorld),
-		distanceFromStart
-	});
+	PlacedSegment newSegment{};
+
+	newSegment.id = nextId++;
+	newSegment.segment = segment;
+	newSegment.profile = profile;
+	newSegment.toWorld = toWorld;
+	newSegment.toLocal = inverse(toWorld);
+	newSegment.distanceFromStart = distanceFromStart;
+
+	placedSegments.push_back(newSegment);
 }
 
-bool Track::updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment) {
-	if (currentSegment + 1 >= placedSegments.size()) append(nextSegment);
+bool Track::updateTrack(
+	unsigned int previousSegment,
+	unsigned int currentSegment,
+	const std::shared_ptr<const TrackSegment>& nextSegment,
+	const std::shared_ptr<const TrackProfile>& nextProfile
+) {
+	if (currentSegment + 1 >= placedSegments.size()) append(nextSegment, nextProfile);
 	return currentSegment != previousSegment;
 }
 
@@ -565,7 +590,8 @@ std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor) const {
 	const std::vector<TrackNode>& nodes = seg.segment->getNodes();
 	const TrackNode node = seg.nodeToWorld(nodes[nodeId]);
 
-	const ProfilePoint center = profile.pointAtU(profile.getWidth() * 0.5f);
+	auto profile = getCurrentSegment().profile;
+	const ProfilePoint center = profile->pointAtU(profile->getWidth() * 0.5f);
 	
 	glm::vec3 position = 
 		node.position +
@@ -585,10 +611,11 @@ std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor) const {
 /**
  * Loads all *.txt files inside the `path` directory as TrackSegment objects for TrackGeneration.
  */
-TrackGenerator TrackGenerator::fromDirectory(const std::string& path) {
+TrackGenerator TrackGenerator::fromDirectory(const std::string& segmentsPath, const std::string& profilesPath) {
 	std::vector<std::shared_ptr<const TrackSegment>> segments;
+	std::vector<std::shared_ptr<const TrackProfile>> profiles;
 
-	for (const auto& entry : std::filesystem::directory_iterator(path)) {
+	for (const auto& entry : std::filesystem::directory_iterator(segmentsPath)) {
 		if (entry.is_regular_file() && entry.path().extension() == ".txt") {
 			segments.push_back(std::make_shared<const TrackSegment>(
 				TrackSegment::fromFile(entry.path().string(), 32)
@@ -596,10 +623,23 @@ TrackGenerator TrackGenerator::fromDirectory(const std::string& path) {
 		}
 	}
 
-	return TrackGenerator(segments);
+	for (const auto& entry : std::filesystem::directory_iterator(profilesPath)) {
+		if (entry.is_regular_file() && entry.path().extension() == ".txt") {
+			profiles.push_back(std::make_shared<const TrackProfile>(
+				TrackProfile::fromFile(entry.path().string(), 32)
+			));
+		}
+	}
+
+	return TrackGenerator(segments, profiles);
 }
 
-std::shared_ptr<const TrackSegment> TrackGenerator::next() {
-	std::uniform_int_distribution<size_t> dist(0, segments.size() - 1);
-	return segments[dist(gen)];
+std::pair<std::shared_ptr<const TrackSegment>,std::shared_ptr<const TrackProfile>> TrackGenerator::next() {
+	std::uniform_int_distribution<size_t> segmentDistribution(0, segments.size() - 1);
+	std::uniform_int_distribution<size_t> profileDistribution(0, profiles.size() - 1);
+
+	return { 
+		segments[segmentDistribution(gen)],
+		profiles[profileDistribution(gen)]
+	};
 }

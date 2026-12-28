@@ -450,7 +450,6 @@ class SegmentObstacleSpawner {
 
     void spawnForSegment(
         const PlacedSegment& placedSegment,
-        const TrackProfile& profile,
         std::vector<std::shared_ptr<Obstacle>>& outObstacles
     ) {
         const auto& nodes = placedSegment.segment->getNodes();
@@ -462,6 +461,9 @@ class SegmentObstacleSpawner {
         if (totalLength <= 0.0f) {
             return;
         }
+
+        if (placedSegment.profile == nullptr) return;
+        const auto& profile = *placedSegment.profile;
 
         const float segmentStartGlobal = placedSegment.distanceFromStart;
         const float segmentEndGlobal = segmentStartGlobal + totalLength;

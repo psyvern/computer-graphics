@@ -105,6 +105,9 @@ add_custom_target(assets
 		"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
 	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_CURRENT_BINARY_DIR}"
+	COMMAND ${CMAKE_COMMAND} -E copy_directory
+		"${CMAKE_SOURCE_DIR}/assets"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets"
 )
 
 add_executable(main

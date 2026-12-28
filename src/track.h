@@ -2,11 +2,12 @@
 
 #include <glm/glm.hpp>
 
-#include <vector>
-#include <string>
-#include <memory>
 #include <deque>
+#include <memory>
 #include <random>
+#include <string>
+#include <utility>
+#include <vector>
 
 struct BezierKnot {
 	glm::vec3 point;
@@ -105,13 +106,39 @@ public:
 	TrackNode applyTilt(TrackNode current);
 };
 
+class TrackProfile {
+
+private:
+
+	std::vector<BezierKnot2D> knots;
+	std::vector<ProfilePoint> points;
+	bool loop = false;
+	float width = 0.0f;
+
+	void build(int samplesPerCurve);
+
+public:
+
+	TrackProfile() = default;
+	TrackProfile(std::vector<BezierKnot2D> knots, bool loop, int samplesPerCurve);
+	static TrackProfile fromFile(const std::string& path, int samplesPerCurve);
+
+	const std::vector<ProfilePoint>& getPoints() const { return points; }
+	bool isLoop() const { return loop; }
+	float getWidth() const { return width; }
+
+	ProfilePoint evaluateBezierPoints(const BezierKnot2D& a, const BezierKnot2D& b, float t);
+	ProfileContact getProfileContact(glm::vec2 point) const;
+	ProfilePoint pointAtU(float u) const;
+};
+
 /**
- * Contains an actively placed TrackSegment object
+ * Contains an actively placed TrackSegment with its TrackProfile
  */
 struct PlacedSegment {
 	unsigned int id;
 	std::shared_ptr<const TrackSegment> segment;
-	// std::shared_ptr<const TrackProfile> profile; // <-- TO BE IMPLEMENTED
+	std::shared_ptr<const TrackProfile> profile;
 	glm::mat4 toWorld, toLocal;
 	float distanceFromStart;
 
@@ -140,32 +167,6 @@ struct PlacedSegment {
 	};
 };
 
-class TrackProfile {
-
-private:
-
-	std::vector<BezierKnot2D> knots;
-	std::vector<ProfilePoint> points;
-	bool loop = false;
-	float width = 0.0f;
-
-	void build(int samplesPerCurve);
-
-public:
-
-	TrackProfile() = default;
-	TrackProfile(std::vector<BezierKnot2D> knots, bool loop, int samplesPerCurve);
-	static TrackProfile fromFile(const std::string& path, int samplesPerCurve);
-
-	const std::vector<ProfilePoint>& getPoints() const { return points; }
-	bool isLoop() const { return loop; }
-	float getWidth() const { return width; }
-
-	ProfilePoint evaluateBezierPoints(const BezierKnot2D& a, const BezierKnot2D& b, float t);
-	ProfileContact getProfileContact(glm::vec2 point) const;
-	ProfilePoint pointAtU(float u) const;
-};
-
 class TrackMesh {
 
 private:
@@ -185,28 +186,26 @@ class Track {
 
 private:
 	std::deque<PlacedSegment> placedSegments;
-	TrackProfile profile;
 	unsigned int nextId = 0;
 
 public:
 
 	Track() = default;
-	explicit Track(TrackProfile p) : profile(std::move(p)) {}
 
 	const TrackNode getFirstNode() const { 
 		const PlacedSegment& first = placedSegments.front();
 		return first.nodeToWorld(first.segment->getNodes().front()); 
 	}
 
+	const PlacedSegment& getCurrentSegment() const { return placedSegments.at(nextId - 1); }
 	const PlacedSegment& getLastPlacedSegment() const { return placedSegments.back(); }
-	const TrackProfile& getProfile() const { return profile; }
 
 	TrackContact locate(const glm::vec3& worldPosition, TrackCursor& cursor) const;
 
 	std::tuple<std::vector<float>, std::vector<unsigned int>> mesh(const TrackCursor& cursor) const;
 
-	void append(std::shared_ptr<const TrackSegment> segment);
-	bool updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment);
+	void append(std::shared_ptr<const TrackSegment> segment, std::shared_ptr<const TrackProfile> profile);
+	bool updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment, const std::shared_ptr<const TrackProfile>& nextProfile);
 	std::pair<glm::vec3, glm::quat> respawn(TrackCursor& cursor) const;
 
 	float distanceAt(const TrackCursor& cursor) const {
@@ -221,13 +220,19 @@ class TrackGenerator {
 private:
 	
 	std::vector<std::shared_ptr<const TrackSegment>> segments;
+	std::vector<std::shared_ptr<const TrackProfile>> profiles;
+
 	std::mt19937 gen{std::random_device{}()};
 
 public:
 	
 	TrackGenerator() = default;
-	TrackGenerator(std::vector<std::shared_ptr<const TrackSegment>> segments) : segments(std::move(segments)) { };
+	TrackGenerator(
+		std::vector<std::shared_ptr<const TrackSegment>> segments,
+		std::vector<std::shared_ptr<const TrackProfile>> profiles
+	) : segments(std::move(segments)), profiles(std::move(profiles)) { };
+
 	void addSegment(const std::shared_ptr<const TrackSegment>& segment) { segments.push_back(segment); };
-	std::shared_ptr<const TrackSegment> next();
-	static TrackGenerator fromDirectory(const std::string& path);
+	std::pair<std::shared_ptr<const TrackSegment>, std::shared_ptr<const TrackProfile>> next();
+	static TrackGenerator fromDirectory(const std::string& segmentsPath, const std::string& profilesPath);
 };

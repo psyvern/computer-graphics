@@ -247,19 +247,17 @@ void resetRunWithSelectedDifficulty(
     applyDifficultyToSpawner(state, initialParams);
     state.obstacleSpawner.reset();
 
-    state.track = Track(profile);
-    state.track.append(state.gen.next());
-    state.obstacleSpawner.spawnForSegment(
-        state.track.getLastPlacedSegment(),
-        state.track.getProfile(),
-        state.obstacles
-    );
-    state.track.append(state.gen.next());
-    state.obstacleSpawner.spawnForSegment(
-        state.track.getLastPlacedSegment(),
-        state.track.getProfile(),
-        state.obstacles
-    );
+    state.track = Track();
+
+    // Generate two segments at the start
+    for (int i = 0; i < 2; i++) {
+        auto [s, p] = state.gen.next();
+        state.track.append(s, p);
+        state.obstacleSpawner.spawnForSegment(
+            state.track.getLastPlacedSegment(),
+            state.obstacles
+        );
+    }
 
     auto result = state.track.mesh(car.getCursor());
     state.track_data = std::get<0>(result);
@@ -295,7 +293,8 @@ int main() {
     );
 
     TrackGenerator gen = TrackGenerator::fromDirectory(
-        path_utils::assetPath("assets/segments").string()
+        path_utils::assetPath("assets/segments").string(),
+        path_utils::assetPath("assets/profiles").string()
     );
 
     float halfWidth = 0.0f;
@@ -361,15 +360,15 @@ int main() {
 
     std::vector<std::shared_ptr<Obstacle>> initialObstacles;
 
-    auto track = Track(profile);
-    track.append(gen.next());
-    spawner.spawnForSegment(
-        track.getLastPlacedSegment(), track.getProfile(), initialObstacles
-    );
-    track.append(gen.next());
-    spawner.spawnForSegment(
-        track.getLastPlacedSegment(), track.getProfile(), initialObstacles
-    );
+    auto track = Track();
+    for (int i = 0; i < 2; i++) {
+        auto [s, p] = gen.next();
+        track.append(s, p);
+        spawner.spawnForSegment(
+            track.getLastPlacedSegment(),
+            initialObstacles
+        );
+    }
 
 #if defined(__linux__)
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
@@ -662,7 +661,7 @@ auto debug_screen(GameState const& state) {
                             "{:.3f}\n{:.3f}",
                             car.track_contact.t(),
                             car.track_contact.s() /
-                                state.track.getProfile().getWidth()
+                                state.track.getCurrentSegment().profile->getWidth()
                         )
                     )
                 )
@@ -699,7 +698,7 @@ auto title_menu(GameState& state) {
                         [&] {
                             state.in_title_menu = false;
                             resetRunWithSelectedDifficulty(
-                                state, state.track.getProfile()
+                                state, *state.track.getCurrentSegment().profile
                             );
                         }
                     ).hover_bg(0xFF3A7BD5))
@@ -915,9 +914,7 @@ void render(GameState* state) {
         state->track_dirty = false;
     }
 
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
-    glFrontFace(GL_CCW);
+    glDisable(GL_CULL_FACE);
 
     glDrawElements(
         GL_TRIANGLES,
@@ -925,8 +922,6 @@ void render(GameState* state) {
         GL_UNSIGNED_INT,
         state->track_indices.data()
     );
-
-    glDisable(GL_CULL_FACE);
 
     game_gui(*state, state->renderer, vec2(window_width, window_height));
 }
@@ -1030,20 +1025,19 @@ void update(GLFWwindow* window, GameState& state, float dt) {
         }
     }
 
-    if (car.getCursor().segment != previousSegment &&
-        state.track.updateTrack(
-            previousSegment, car.getCursor().segment, state.gen.next()
-        )) {
-        auto result = state.track.mesh(car.getCursor());
-        state.track_data = std::get<0>(result);
-        state.track_indices = std::get<1>(result);
-        state.track_dirty = true;
-
-        state.obstacleSpawner.spawnForSegment(
-            state.track.getLastPlacedSegment(),
-            state.track.getProfile(),
-            state.obstacles
-        );
+    if (car.getCursor().segment != previousSegment) {
+        auto [s, p] = state.gen.next();
+        if (state.track.updateTrack(previousSegment, car.getCursor().segment, s, p)) {
+            auto result = state.track.mesh(car.getCursor());
+            state.track_data = std::get<0>(result);
+            state.track_indices = std::get<1>(result);
+            state.track_dirty = true;
+    
+            state.obstacleSpawner.spawnForSegment(
+                state.track.getLastPlacedSegment(),
+                state.obstacles
+            );
+        }
     }
 
     const float carDistance = state.track.distanceAt(car.getCursor());
