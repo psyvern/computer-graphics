@@ -93,27 +93,18 @@ else()
 	endif()
 endif()
 
-add_custom_target(copy_assets ALL
-	COMMAND ${CMAKE_COMMAND} -E copy_directory
-		"${CMAKE_SOURCE_DIR}/assets"
-		"$<TARGET_FILE_DIR:main>/assets"
-	VERBATIM
-)
-
-set(AUDIO_HEADER "${CMAKE_CURRENT_BINARY_DIR}/audio1.hpp")
-file(GLOB SOUND_ASSETS CONFIGURE_DEPENDS
-	"${CMAKE_SOURCE_DIR}/assets/sounds/*.wav"
-	"${CMAKE_SOURCE_DIR}/assets/sounds/sounds.toml"
-)
-
-add_custom_command(
-	OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/assets.hpp"
-		"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp" "${CMAKE_CURRENT_BINARY_DIR}/out1.cpp" "${CMAKE_CURRENT_BINARY_DIR}/out2.cpp" "${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
+add_custom_target(assets
+	BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/assets.hpp"
 	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_CURRENT_BINARY_DIR}"
-	DEPENDS "${CMAKE_SOURCE_DIR}/build.py"
+)
+
+file(GLOB generated_assets
+	"${CMAKE_CURRENT_BINARY_DIR}/*.cpp"
 )
 
 add_executable(main
+	${generated_assets}
+
 	src/audio.cpp
 	src/camera.cpp
 	src/car.cpp
@@ -126,11 +117,8 @@ add_executable(main
 	src/objects.cpp
 	src/sound.cpp
 	src/texture.cpp
-	"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp"
-	"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
-	"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
-	"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
 )
+
 target_include_directories(main PRIVATE
 	"${STB_INCLUDE_DIR}"
 	"${CMAKE_CURRENT_BINARY_DIR}"
@@ -141,7 +129,7 @@ target_compile_definitions(main PRIVATE
 	STB_IMAGE_IMPLEMENTATION
 )
 
-add_dependencies(main copy_assets)
+add_dependencies(main assets)
 
 target_link_libraries(main
 	PRIVATE

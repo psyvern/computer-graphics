@@ -20,16 +20,17 @@ def format_bytes(data: bytes) -> str:
 
 
 def format_array(name: str, path: Path) -> str:
-    # size = os.path.getsize(path)
     data = read_file(path)
+    size = len(data)
+    # size = os.path.getsize(path)
 
-    return f"""const auto {name} = {format_bytes(data)};"""
+    return f"""static const std::array<u8, {size}> {name} = {format_bytes(data)};"""
     # return f"""static constexpr std::array<u8, {size}> {name} = {{
     #     #embed "{path}"
     # }};"""
 
 
-def build_sounds_real(input: Path, output: Path, output2: Path):
+def build_sounds(input: Path, output: Path, output2: Path):
     files = sorted(
         (x.removesuffix(".wav"), input / x)
         for x in os.listdir(input)
@@ -40,7 +41,11 @@ def build_sounds_real(input: Path, output: Path, output2: Path):
     with open(input / "config.toml", "rb") as f:
         config = tomllib.load(f)
 
-    output_text = f"""
+    output_text = f"""#pragma once
+
+#include "../src/sound.hpp"
+
+namespace assets {{
 struct Sounds {{
     {"\n    ".join(f"AudioBuffer {x};" for x, _ in files)}
 
@@ -49,12 +54,13 @@ struct Sounds {{
   private:
     Sounds();
 }};
+}};
 """
 
-    with open(output, "a") as output_file:
+    with open(output, "w") as output_file:
         output_file.write(output_text)
 
-    output_text = f"""#include "assets.hpp"
+    output_text = f"""#include "assets0.hpp"
 #include "../bytes_literal.hpp"
 #include <cstdint>
 #include <experimental/array>
@@ -74,33 +80,6 @@ assets::Sounds::Sounds():
         output_file.write(output_text)
 
 
-def build_sounds(input: Path, output: Path):
-    sounds = sorted(
-        x.removesuffix(".wav") for x in os.listdir(input) if x.endswith(".wav")
-    )
-
-    config = {}
-    with open(input / "sounds.toml", "rb") as f:
-        config = tomllib.load(f)
-
-    output_text = f"""struct AudioManagerBuffers {{
-        {"\n    ".join(f"AudioBuffer {x};" for x in sounds)}
-
-        static AudioManagerBuffers create() {{ return {{}}; }}
-
-    private:
-        AudioManagerBuffers():
-            {",\n        ".join(f'{x}(AudioBuffer::load(path_utils::assetPath("assets/sounds/{x}.wav")))' for x in sounds)}
-        {{
-            {"\n        ".join(f"{x}.volume = {config[x]};" for x in config if (x in config))}
-        }}
-    }};
-    """
-
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
-
-
 def build_textures(input: Path, output: Path, output2: Path):
     files = sorted(
         (x.removesuffix(".png"), input / x)
@@ -112,7 +91,11 @@ def build_textures(input: Path, output: Path, output2: Path):
     with open(input / "config.toml", "rb") as f:
         config = tomllib.load(f)
 
-    output_text = f"""
+    output_text = f"""#pragma once
+
+#include "../src/texture.hpp"
+
+namespace assets {{
 struct Textures {{
     {"\n    ".join(f"Texture2D {x};" for x, _ in files)}
 
@@ -121,12 +104,13 @@ struct Textures {{
   private:
     Textures();
 }};
+}};
 """
 
-    with open(output, "a") as output_file:
+    with open(output, "w") as output_file:
         output_file.write(output_text)
 
-    output_text = f"""#include "assets.hpp"
+    output_text = f"""#include "assets1.hpp"
 #include "../bytes_literal.hpp"
 #include <cstdint>
 #include <experimental/array>
@@ -154,7 +138,11 @@ def build_meshes(input: Path, output: Path, output2: Path):
     # with open(input / "config.toml", "rb") as f:
     #     config = tomllib.load(f)
 
-    output_text = f"""
+    output_text = f"""#pragma once
+
+#include "../src/mesh.hpp"
+
+namespace assets {{
 struct Meshes {{
     {"\n    ".join(f"Mesh {x};" for x, _ in files)}
 
@@ -163,12 +151,13 @@ struct Meshes {{
   private:
     Meshes();
 }};
+}};
 """
 
-    with open(output, "a") as output_file:
+    with open(output, "w") as output_file:
         output_file.write(output_text)
 
-    output_text = f"""#include "assets.hpp"
+    output_text = f"""#include "assets2.hpp"
 #include "../bytes_literal.hpp"
 #include <cstdint>
 #include <experimental/array>
@@ -215,7 +204,11 @@ def build_shaders(input: Path, output: Path, output2: Path):
         if x.endswith(".toml")
     )
 
-    output_text = f"""
+    output_text = f"""#pragma once
+
+#include "../src/shader.hpp"
+
+namespace assets {{
 struct VertexShaders {{
     {"\n    ".join(f"Shader {x};" for x, _ in vertex)}
 
@@ -245,12 +238,13 @@ struct Shaders {{
   private:
     Shaders();
 }};
+}};
 """
 
-    with open(output, "a") as output_file:
+    with open(output, "w") as output_file:
         output_file.write(output_text)
 
-    output_text = f"""#include "assets.hpp"
+    output_text = f"""#include "assets3.hpp"
 #include "../bytes_literal.hpp"
 #include <cstdint>
 #include <experimental/array>
@@ -279,23 +273,52 @@ assets::Shaders::Shaders():
 assets = Path(sys.argv[1])
 output = Path(sys.argv[2])
 
-# build_sounds(assets / "sounds", output)
 
-main_output = output / "assets.hpp"
-with open(main_output, "w") as output_file:
-    output_file.write("""#pragma once
+def should_update(input: Path, output: Path) -> bool:
+    return (not os.path.exists(output)) or os.path.getmtime(input) > os.path.getmtime(
+        output
+    )
 
-#include "../src/sound.hpp"
-#include "../src/texture.hpp"
-#include "../src/mesh.hpp"
-#include "../src/shader.hpp"
 
-namespace assets {""")
+update_0 = should_update(assets / "sounds", output / "out0.cpp")
+update_1 = should_update(assets / "textures", output / "out1.cpp")
+update_2 = should_update(assets / "meshes", output / "out2.cpp")
+update_3 = should_update(assets / "shaders", output / "out3.cpp")
 
-build_sounds_real(assets / "sounds", main_output, output / "out0.cpp")
-build_textures(assets / "textures", main_output, output / "out1.cpp")
-build_meshes(assets / "meshes", main_output, output / "out2.cpp")
-build_shaders(assets / "shaders", main_output, output / "out3.cpp")
+if not os.path.exists(output / "assets.hpp"):
+    with open(output / "assets.hpp", "w") as output_file:
+        output_file.write("""#pragma once
 
-with open(main_output, "a") as output_file:
-    output_file.write("};")
+#include "assets0.hpp"
+#include "assets1.hpp"
+#include "assets2.hpp"
+#include "assets3.hpp"
+""")
+
+if update_0 or update_1 or update_2 or update_3:
+    empty = Path("/dev/null")
+
+    if update_0:
+        build_sounds(
+            assets / "sounds",
+            output / "assets0.hpp",
+            output / "out0.cpp",
+        )
+    if update_1:
+        build_textures(
+            assets / "textures",
+            output / "assets1.hpp",
+            output / "out1.cpp",
+        )
+    if update_2:
+        build_meshes(
+            assets / "meshes",
+            output / "assets2.hpp",
+            output / "out2.cpp",
+        )
+    if update_3:
+        build_shaders(
+            assets / "shaders",
+            output / "assets3.hpp",
+            output / "out3.cpp",
+        )
