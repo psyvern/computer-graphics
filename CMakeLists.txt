@@ -94,17 +94,24 @@ else()
 endif()
 
 add_custom_target(assets
-	BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/assets.hpp"
+	BYPRODUCTS
+		"${CMAKE_CURRENT_BINARY_DIR}/assets.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets0.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets1.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets2.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets3.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
 	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_CURRENT_BINARY_DIR}"
 )
 
-file(GLOB generated_assets
-	"${CMAKE_CURRENT_BINARY_DIR}/*.cpp"
-)
-
 add_executable(main
-	${generated_assets}
-
+	"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
 	src/audio.cpp
 	src/camera.cpp
 	src/car.cpp
