@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <deque>
 #include <memory>
@@ -205,8 +206,10 @@ public:
 	std::tuple<std::vector<float>, std::vector<unsigned int>> mesh(const TrackCursor& cursor) const;
 
 	void append(std::shared_ptr<const TrackSegment> segment, std::shared_ptr<const TrackProfile> profile);
-	bool updateTrack(unsigned int previousSegment, unsigned int currentSegment, const std::shared_ptr<const TrackSegment>& nextSegment, const std::shared_ptr<const TrackProfile>& nextProfile);
-	std::pair<glm::vec3, glm::quat> respawn(TrackCursor& cursor) const;
+	bool updateTrack(unsigned int previousSegment, unsigned int currentSegment, 
+		const std::shared_ptr<const TrackSegment>& nextSegment, const std::shared_ptr<const TrackProfile>& nextProfile);
+
+	std::pair<glm::vec3, glm::quat> respawn(TrackCursor& cursor, int penalty) const;
 
 	float distanceAt(const TrackCursor& cursor) const {
 		const PlacedSegment& seg = placedSegments.at(cursor.segment);

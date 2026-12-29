@@ -571,9 +571,7 @@ bool Track::updateTrack(
 	return currentSegment != previousSegment;
 }
 
-std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor) const {
-	const int penalty = 10;
-
+std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor, int penalty) const {
 	int nodeId = cursor.node - penalty;
 	int segmentId = cursor.segment;
 	while (nodeId < 0 && segmentId > 0) {
@@ -590,7 +588,7 @@ std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor) const {
 	const std::vector<TrackNode>& nodes = seg.segment->getNodes();
 	const TrackNode node = seg.nodeToWorld(nodes[nodeId]);
 
-	auto profile = getCurrentSegment().profile;
+	auto profile = seg.profile;
 	const ProfilePoint center = profile->pointAtU(profile->getWidth() * 0.5f);
 	
 	glm::vec3 position = 

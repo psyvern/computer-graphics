@@ -288,8 +288,9 @@ float get_scale() {
 }
 
 int main() {
+    // Temporary solution
     auto profile = TrackProfile::fromFile(
-        path_utils::assetPath("assets/profile.txt").string(), 16
+        path_utils::assetPath("assets/profiles/profile_U.txt").string(), 16
     );
 
     TrackGenerator gen = TrackGenerator::fromDirectory(
@@ -1005,7 +1006,7 @@ void update(GLFWwindow* window, GameState& state, float dt) {
     );
 
     if (controls.reset) {
-        car.respawn(state.track);
+        car.respawn(state.track, state.obstacles);
     }
 
     if (is_playing) {

@@ -3,6 +3,7 @@
 #include "constants.hpp"
 #include "glm_ext.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/glm.hpp>
@@ -207,6 +208,8 @@ void Car::move(
             cumulative_speed += carSpeed - speed;
 
             slide_time = 20 * glm::length(speed) / max_speed;
+            slide_time = std::max(slide_time, static_cast<u32>(20));
+
             if (audio.sources.other.state() != AudioSourceState::PLAYING) {
                 audio.sources.other.play(obstacle->get_sound(audio.sounds));
             }
@@ -237,7 +240,7 @@ void Car::move(
         );
 
         if (drop > params.fallDepth) {
-            respawn(track);
+            respawn(track, obstacles);
             return;
         }
     }
@@ -261,8 +264,26 @@ void Car::move(
     }
 }
 
-void Car::respawn(const Track& track) {
-    auto [position, orientation] = track.respawn(track_cursor);
+void Car::respawn(const Track& track, const std::vector<std::shared_ptr<Obstacle>>& obstacles) {
+    int penalty = 10;
+    int maxIterations = 10, i = 0;
+    bool valid;
+
+    glm::vec3 position;
+    glm::quat orientation;
+
+    do {
+        valid = true;
+        auto [p, o] = track.respawn(track_cursor, penalty);
+        position = p;
+        orientation = o;
+        for (auto& obstacle : obstacles) {
+            if (std::abs(obstacle->getTrackDistance() - track.distanceAt(track_cursor)) < 2.0f) {
+                penalty = 1;
+                valid = false;
+            }
+        }
+    } while(!valid && i++ < maxIterations);
 
     this->position = position;
     this->orientation = orientation;
@@ -274,7 +295,6 @@ void Car::respawn(const Track& track) {
     on_floor = true;
     falling = false;
     fall_frames = 0;
-    // surface_up = orientation * glm::vec3(0, 1, 0);
 }
 
 void Car::loadParams(const std::string& path) {

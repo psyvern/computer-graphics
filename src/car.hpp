@@ -80,7 +80,7 @@ class Car {
         AudioManager& audio,
         float speed_multiplier
     );
-    void respawn(const Track& track);
+    void respawn(const Track& track, const std::vector<std::shared_ptr<Obstacle>>& obstacles);
 
     void loadParams(const std::string& path);
 
