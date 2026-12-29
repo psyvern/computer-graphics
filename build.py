@@ -1,10 +1,221 @@
 import os
 import sys
 import tomllib
-from collections.abc import Iterable
+from abc import abstractmethod
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
-from typing import Self
+from typing import Any, Self, final, override
+
+
+def snake_to_pascal(text: str) -> str:
+    return "".join(word.capitalize() for word in text.split("_"))
+
+
+@dataclass
+class Asset:
+    name: str
+    path: Path
+
+    @final
+    def from_path(path: Path, config: dict[str, Any]) -> "Asset | None":
+        base = path.name
+        if "." not in base:
+            return None
+
+        name, extension = base.split(".", 1)
+        if name[0].isnumeric():
+            name = "_" + name
+
+        cfg = config.get(name, None)
+
+        match extension:
+            case "wav":
+                return Sound.from_config(name, path, cfg)
+            case "png":
+                return Texture.from_config(name, path, cfg)
+            case "obj":
+                return Mesh.from_config(name, path, cfg)
+            case "glsl":
+                return Shader.from_config(name, path, cfg)
+            case "toml":
+                if path.parent.name == "shaders":
+                    return ShaderProgram.from_config(name, path, cfg)
+            case "txt":
+                match path.parent.name:
+                    case "profiles":
+                        return TrackProfile.from_config(name, path, cfg)
+                    case "segments":
+                        return TrackSegment.from_config(name, path, cfg)
+                    case _:
+                        return None
+            case _:
+                return None
+
+    @classmethod
+    def from_config(cls, name: str, path: Path, config) -> Self:
+        return cls(name, path)
+
+    def data_path(self) -> str:
+        return f"data::{self.name}"
+
+    @abstractmethod
+    def type(self) -> str:
+        """The corresponding C++ type"""
+
+    @abstractmethod
+    def header(self) -> str:
+        """The location of the C++ type definition"""
+
+    @abstractmethod
+    def constructor(self) -> str:
+        """The function that creates the C++ object"""
+
+    @abstractmethod
+    def additional(self) -> str | None:
+        """Additional code to add to the parent's constructor"""
+        return None
+
+    def generate_data(self) -> bool:
+        """Whether an array with the contents of the file should be generated"""
+        return True
+
+
+@dataclass
+class Sound(Asset):
+    volume: float | None
+
+    @classmethod
+    @override
+    def from_config(cls, name: str, path: Path, config) -> Self:
+        return cls(name, path, config)
+
+    def type(self) -> str:
+        return "AudioBuffer"
+
+    def header(self) -> str:
+        return "../src/sound.hpp"
+
+    def constructor(self) -> str:
+        return f"AudioBuffer::load({self.data_path()})"
+
+    def additional(self) -> str | None:
+        if self.volume is None:
+            return None
+
+        return f"{self.name}.volume = {self.volume}"
+
+
+@dataclass
+class Texture(Asset):
+    nearest: bool | None
+
+    @classmethod
+    @override
+    def from_config(cls, name: str, path: Path, config) -> Self:
+        return cls(name, path, config)
+
+    def type(self) -> str:
+        return "Texture2D"
+
+    def header(self) -> str:
+        return "../src/texture.hpp"
+
+    def constructor(self) -> str:
+        if self.nearest is None:
+            return f"Texture2D::read2({self.data_path()})"
+        else:
+            return f"Texture2D::read2({self.data_path()}, {bool_to_str(self.nearest)})"
+
+
+@dataclass
+class Mesh(Asset):
+    def type(self) -> str:
+        return "Mesh"
+
+    def header(self) -> str:
+        return "../src/mesh.hpp"
+
+    def constructor(self) -> str:
+        return f"Mesh::read({self.data_path()})"
+
+
+class ShaderType(Enum):
+    VERTEX = 0
+    FRAGMENT = 1
+
+
+@dataclass
+class Shader(Asset):
+    _type: ShaderType
+
+    @classmethod
+    @override
+    def from_config(cls, name: str, path: Path, config) -> Self:
+        return cls(
+            name,
+            path,
+            ShaderType.VERTEX if path.parent.name == "vertex" else ShaderType.FRAGMENT,
+        )
+
+    def type(self) -> str:
+        return "Shader"
+
+    def header(self) -> str:
+        return "../src/shader.hpp"
+
+    def constructor(self) -> str:
+        match self._type:
+            case ShaderType.VERTEX:
+                return f"Shader::vertex({self.data_path()})"
+            case ShaderType.FRAGMENT:
+                return f"Shader::fragment({self.data_path()})"
+
+
+@dataclass
+class ShaderProgram(Asset):
+    vertex: str
+    fragment: str
+
+    @classmethod
+    @override
+    def from_config(cls, name: str, path: Path, config) -> Self:
+        with path.open("rb") as f:
+            config = tomllib.load(f)
+            return cls(name, path, config["vertex"], config["fragment"])
+
+    def type(self) -> str:
+        return "ShaderProgram"
+
+    def header(self) -> str:
+        return "../src/shader.hpp"
+
+    def constructor(self) -> str:
+        return f"ShaderProgram::create({{ &vertex.{self.vertex}, &fragment.{self.fragment} }})"
+
+
+@dataclass
+class TrackProfile(Asset):
+    def type(self) -> str:
+        return "TrackProfile"
+
+    def header(self) -> str:
+        return "../src/track.h"
+
+    def constructor(self) -> str:
+        return f"TrackProfile::fromData({self.data_path()})"
+
+
+@dataclass
+class TrackSegment(Asset):
+    def type(self) -> str:
+        return "TrackSegment"
+
+    def header(self) -> str:
+        return "../src/track.h"
+
+    def constructor(self) -> str:
+        return f"TrackSegment::fromData({self.data_path()})"
 
 
 def mtime_with_subdirs(path: Path):
@@ -17,20 +228,8 @@ def should_update(input: Path, output: Path) -> bool:
     )
 
 
-def make_all(type: str, values: Iterable[str]) -> str:
-    return f"""std::vector<const {type}*> all() const {{
-        return {{{"".join(f"\n            &{x}," for x in values)}
-        }};
-    }}"""
-
-
 def bool_to_str(value: bool) -> str:
     return "true" if value else "false"
-
-
-def read_file(input: Path) -> bytes:
-    with open(input, "rb") as input_file:
-        return input_file.read()
 
 
 def format_bytes(data: bytes) -> str:
@@ -38,7 +237,7 @@ def format_bytes(data: bytes) -> str:
 
 
 def format_array(name: str, path: Path) -> str:
-    data = read_file(path)
+    data = path.read_bytes()
     size = len(data)
     # size = os.path.getsize(path)
 
@@ -46,150 +245,6 @@ def format_array(name: str, path: Path) -> str:
     # return f"""static constexpr std::array<u8, {size}> {name} = {{
     #     #embed "{path}"
     # }};"""
-
-
-def build_sounds(input: Path, output: Path, output2: Path):
-    files = sorted(
-        (x.removesuffix(".wav"), input / x)
-        for x in os.listdir(input)
-        if x.endswith(".wav")
-    )
-
-    config: dict[str, float] = {}
-    with open(input / "config.toml", "rb") as f:
-        config = tomllib.load(f)
-
-    output_text = f"""#pragma once
-
-#include "../src/sound.hpp"
-
-namespace assets {{
-struct Sounds {{
-    {"\n    ".join(f"AudioBuffer {x};" for x, _ in files)}
-
-    static Sounds create() {{ return {{}}; }}
-
-  private:
-    Sounds();
-}};
-}};
-"""
-
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
-
-    output_text = f"""#include "assets0.hpp"
-#include "../bytes_literal.hpp"
-#include <cstdint>
-#include <experimental/array>
-
-namespace sound_data {{
-    {"\n    ".join(format_array(name, path) for name, path in files)}
-}};
-
-assets::Sounds::Sounds():
-    {",\n    ".join(f"{x}(AudioBuffer::load(sound_data::{x}))" for x, _ in files)}
-{{
-    {"\n    ".join(f"{x}.volume = {config[x]};" for x in config if (x in config))}
-}}
-"""
-
-    with open(output2, "w") as output_file:
-        output_file.write(output_text)
-
-
-def build_textures(input: Path, output: Path, output2: Path):
-    files = sorted(
-        (x.removesuffix(".png"), input / x)
-        for x in os.listdir(input)
-        if x.endswith(".png")
-    )
-
-    config: dict[str, bool] = {}
-    with open(input / "config.toml", "rb") as f:
-        config = tomllib.load(f)
-
-    output_text = f"""#pragma once
-
-#include "../src/texture.hpp"
-
-namespace assets {{
-struct Textures {{
-    {"\n    ".join(f"Texture2D {x};" for x, _ in files)}
-
-    static Textures create() {{ return {{}}; }}
-
-  private:
-    Textures();
-}};
-}};
-"""
-
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
-
-    output_text = f"""#include "assets1.hpp"
-#include "../bytes_literal.hpp"
-#include <cstdint>
-#include <experimental/array>
-
-namespace texture_data {{
-    {"\n    ".join(format_array(name, path) for name, path in files)}
-}};
-
-assets::Textures::Textures():
-    {",\n    ".join(f"{x}(Texture2D::read2(texture_data::{x}, {bool_to_str(config.get(x, True))}))" for x, _ in files)} {{}}
-"""
-
-    with open(output2, "w") as output_file:
-        output_file.write(output_text)
-
-
-def build_meshes(input: Path, output: Path, output2: Path):
-    files = sorted(
-        (x.removesuffix(".obj"), input / x)
-        for x in os.listdir(input)
-        if x.endswith(".obj")
-    )
-
-    # config: dict[str, bool] = {}
-    # with open(input / "config.toml", "rb") as f:
-    #     config = tomllib.load(f)
-
-    output_text = f"""#pragma once
-
-#include "../src/mesh.hpp"
-
-namespace assets {{
-struct Meshes {{
-    {"\n    ".join(f"Mesh {x};" for x, _ in files)}
-
-    static Meshes create() {{ return {{}}; }}
-
-  private:
-    Meshes();
-}};
-}};
-"""
-
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
-
-    output_text = f"""#include "assets2.hpp"
-#include "../bytes_literal.hpp"
-#include <cstdint>
-#include <experimental/array>
-
-namespace mesh_data {{
-    {"\n    ".join(format_array(name, path) for name, path in files)}
-}};
-
-assets::Meshes::Meshes():
-    {",\n    ".join(f"{x}(Mesh::read(mesh_data::{x}))" for x, _ in files)} {{}}
-"""
-
-    with open(output2, "w") as output_file:
-        output_file.write(output_text)
 
 
 def build_shaders(input: Path, output: Path, output2: Path):
@@ -212,7 +267,7 @@ def build_shaders(input: Path, output: Path, output2: Path):
 
         @classmethod
         def read(cls, path: Path) -> Self:
-            with open(path, "rb") as f:
+            with path.open("rb") as f:
                 config = tomllib.load(f)
                 return cls(config["vertex"], config["fragment"])
 
@@ -222,7 +277,7 @@ def build_shaders(input: Path, output: Path, output2: Path):
         if x.endswith(".toml")
     )
 
-    output_text = f"""#pragma once
+    text = f"""#pragma once
 
 #include "../src/shader.hpp"
 
@@ -259,10 +314,9 @@ struct Shaders {{
 }};
 """
 
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
+    output.write_text(text)
 
-    output_text = f"""#include "assets3.hpp"
+    text = f"""#include "assets3.hpp"
 #include "../bytes_literal.hpp"
 #include <cstdint>
 #include <experimental/array>
@@ -284,90 +338,82 @@ assets::Shaders::Shaders():
     {",\n    ".join(f"{x}(ShaderProgram::create({{ &vertex.{program.vertex}, &fragment.{program.fragment} }}))" for x, program in programs)} {{}}
 """
 
-    with open(output2, "w") as output_file:
-        output_file.write(output_text)
+    output2.write_text(text)
 
 
-def build_segments(input: Path, output: Path, output2: Path):
-    files = sorted((x.removesuffix(".txt"), input / x) for x in os.listdir(input))
+def build_subdir(input: Path, output: Path, index: int):
+    struct_name = snake_to_pascal(input.name)
 
-    output_text = f"""#pragma once
+    config: dict[str, Any] = {}
+    if os.path.exists(input / "config.toml"):
+        with (input / "config.toml").open("rb") as f:
+            config = tomllib.load(f)
 
-#include "../src/track.h"
+    assets = sorted(
+        filter(
+            None,
+            (Asset.from_path(input / path, config) for path in os.listdir(input)),
+        ),
+        key=lambda x: x.name,
+    )
+
+    value_types = {asset.type() for asset in assets}
+    value_type = value_types.pop() if len(value_types) == 1 else None
+
+    text = f"""#pragma once
+{"".join(f'\n#include "{x}"' for x in {asset.header() for asset in assets})}
 
 namespace assets {{
-struct Segments {{
-    {"\n    ".join(f"TrackSegment {x};" for x, _ in files)}
+struct {struct_name} {{
+    {"\n    ".join(f"{asset.type()} {asset.name};" for asset in assets)}
 
-    static Segments create() {{ return {{}}; }};
-
-    {make_all("TrackSegment", (x for x, _ in files))}
+    static {struct_name} create();
+    {"" if value_type is None else f"\n    std::vector<const {value_type}*> all();"}
 
   private:
-    Segments();
+    {struct_name}();
 }};
 }};
 """
 
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
+    (output / f"assets{index}.hpp").write_text(text)
 
-    output_text = f"""#include "assets4.hpp"
+    text = f"""#include "assets{index}.hpp"
 #include "../bytes_literal.hpp"
 #include <cstdint>
 #include <experimental/array>
 
-namespace segment_data {{
-    {"\n    ".join(format_array(name, path) for name, path in files)}
+namespace data {{
+    {"\n    ".join(format_array(asset.name, asset.path) for asset in assets)}
 }};
 
-assets::Segments::Segments():
-    {",\n    ".join(f"{name}(TrackSegment::fromData(segment_data::{name}))" for name, _ in files)} {{}}
+assets::{struct_name}::{struct_name}():
+    {",\n    ".join(f"{asset.name}({asset.constructor()})" for asset in assets)}
+{{
+{
+        "\n".join(
+            f"    {x};"
+            for x in filter(
+                None,
+                (asset.additional() for asset in assets),
+            )
+        )
+    }
+}}
+
+assets::{struct_name} assets::{struct_name}::create() {{ return {{}}; }}
+{
+        ""
+        if value_type is None
+        else f'''\nstd::vector<const {value_type}*> assets::{struct_name}::all() {{
+    return {{{"".join(f"\n        &{x.name}," for x in assets)}
+    }};
+}}
+'''
+    }
 """
 
-    with open(output2, "w") as output_file:
-        output_file.write(output_text)
-
-
-def build_profiles(input: Path, output: Path, output2: Path):
-    files = sorted((x.removesuffix(".txt"), input / x) for x in os.listdir(input))
-
-    output_text = f"""#pragma once
-
-#include "../src/track.h"
-
-namespace assets {{
-struct Profiles {{
-    {"\n    ".join(f"TrackProfile {x};" for x, _ in files)}
-
-    static Profiles create() {{ return {{}}; }};
-
-    {make_all("TrackProfile", (x for x, _ in files))}
-
-  private:
-    Profiles();
-}};
-}};
-"""
-
-    with open(output, "w") as output_file:
-        output_file.write(output_text)
-
-    output_text = f"""#include "assets5.hpp"
-#include "../bytes_literal.hpp"
-#include <cstdint>
-#include <experimental/array>
-
-namespace profile_data {{
-    {"\n    ".join(format_array(name, path) for name, path in files)}
-}};
-
-assets::Profiles::Profiles():
-    {",\n    ".join(f"{name}(TrackProfile::fromData(profile_data::{name}))" for name, _ in files)} {{}}
-"""
-
-    with open(output2, "w") as output_file:
-        output_file.write(output_text)
+    (output / f"out{index}.cpp").write_text(text)
 
 
 def main(assets: Path, output: Path):
@@ -378,56 +424,31 @@ def main(assets: Path, output: Path):
     update_4 = should_update(assets / "segments", output / "out4.cpp")
     update_5 = should_update(assets / "profiles", output / "out5.cpp")
 
-    assets_header = """#pragma once
-#include "assets0.hpp"
-#include "assets1.hpp"
-#include "assets2.hpp"
-#include "assets3.hpp"
-#include "assets4.hpp"
-#include "assets5.hpp"
-"""
+    assets_header = (
+        f"#pragma once\n{''.join(f'\n#include "assets{i}.hpp"' for i in range(6))}"
+    )
     assets_header_path = output / "assets.hpp"
-    if (not assets_header_path.exists() or assets_header_path.read_text() != assets_header):
-        with open(assets_header_path, "w") as output_file:
-            output_file.write(assets_header)
+    if (
+        not assets_header_path.exists()
+        or assets_header_path.read_text() != assets_header
+    ):
+        assets_header_path.write_text(assets_header)
 
     if update_0 or update_1 or update_2 or update_3 or update_4 or update_5:
         if update_0:
-            build_sounds(
-                assets / "sounds",
-                output / "assets0.hpp",
-                output / "out0.cpp",
-            )
+            build_subdir(assets / "sounds", output, 0)
         if update_1:
-            build_textures(
-                assets / "textures",
-                output / "assets1.hpp",
-                output / "out1.cpp",
-            )
+            build_subdir(assets / "textures", output, 1)
         if update_2:
-            build_meshes(
-                assets / "meshes",
-                output / "assets2.hpp",
-                output / "out2.cpp",
-            )
+            build_subdir(assets / "meshes", output, 2)
         if update_3:
             build_shaders(
-                assets / "shaders",
-                output / "assets3.hpp",
-                output / "out3.cpp",
+                assets / "shaders", output / "assets3.hpp", output / "out3.cpp"
             )
         if update_4:
-            build_segments(
-                assets / "segments",
-                output / "assets4.hpp",
-                output / "out4.cpp",
-            )
+            build_subdir(assets / "segments", output, 4)
         if update_5:
-            build_profiles(
-                assets / "profiles",
-                output / "assets5.hpp",
-                output / "out5.cpp",
-            )
+            build_subdir(assets / "profiles", output, 5)
 
 
 main(Path(sys.argv[1]), Path(sys.argv[2]))
