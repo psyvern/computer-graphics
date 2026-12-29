@@ -6,6 +6,16 @@ from pathlib import Path
 from typing import Self
 
 
+def mtime_with_subdirs(path: Path):
+    return max(os.path.getmtime(x) for x, _, _ in os.walk(path))
+
+
+def should_update(input: Path, output: Path) -> bool:
+    return (not os.path.exists(output)) or mtime_with_subdirs(input) > os.path.getmtime(
+        output
+    )
+
+
 def bool_to_str(value: bool) -> str:
     return "true" if value else "false"
 
@@ -270,55 +280,47 @@ assets::Shaders::Shaders():
         output_file.write(output_text)
 
 
-assets = Path(sys.argv[1])
-output = Path(sys.argv[2])
+def main(assets: Path, output: Path):
+    update_0 = should_update(assets / "sounds", output / "out0.cpp")
+    update_1 = should_update(assets / "textures", output / "out1.cpp")
+    update_2 = should_update(assets / "meshes", output / "out2.cpp")
+    update_3 = should_update(assets / "shaders", output / "out3.cpp")
 
-
-def should_update(input: Path, output: Path) -> bool:
-    return (not os.path.exists(output)) or os.path.getmtime(input) > os.path.getmtime(
-        output
-    )
-
-
-update_0 = should_update(assets / "sounds", output / "out0.cpp")
-update_1 = should_update(assets / "textures", output / "out1.cpp")
-update_2 = should_update(assets / "meshes", output / "out2.cpp")
-update_3 = should_update(assets / "shaders", output / "out3.cpp")
-
-if not os.path.exists(output / "assets.hpp"):
-    with open(output / "assets.hpp", "w") as output_file:
-        output_file.write("""#pragma once
+    if not os.path.exists(output / "assets.hpp"):
+        with open(output / "assets.hpp", "w") as output_file:
+            output_file.write("""#pragma once
 
 #include "assets0.hpp"
 #include "assets1.hpp"
 #include "assets2.hpp"
 #include "assets3.hpp"
-""")
+    """)
 
-if update_0 or update_1 or update_2 or update_3:
-    empty = Path("/dev/null")
+    if update_0 or update_1 or update_2 or update_3:
+        if update_0:
+            build_sounds(
+                assets / "sounds",
+                output / "assets0.hpp",
+                output / "out0.cpp",
+            )
+        if update_1:
+            build_textures(
+                assets / "textures",
+                output / "assets1.hpp",
+                output / "out1.cpp",
+            )
+        if update_2:
+            build_meshes(
+                assets / "meshes",
+                output / "assets2.hpp",
+                output / "out2.cpp",
+            )
+        if update_3:
+            build_shaders(
+                assets / "shaders",
+                output / "assets3.hpp",
+                output / "out3.cpp",
+            )
 
-    if update_0:
-        build_sounds(
-            assets / "sounds",
-            output / "assets0.hpp",
-            output / "out0.cpp",
-        )
-    if update_1:
-        build_textures(
-            assets / "textures",
-            output / "assets1.hpp",
-            output / "out1.cpp",
-        )
-    if update_2:
-        build_meshes(
-            assets / "meshes",
-            output / "assets2.hpp",
-            output / "out2.cpp",
-        )
-    if update_3:
-        build_shaders(
-            assets / "shaders",
-            output / "assets3.hpp",
-            output / "out3.cpp",
-        )
+
+main(Path(sys.argv[1]), Path(sys.argv[2]))
