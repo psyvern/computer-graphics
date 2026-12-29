@@ -471,12 +471,12 @@ int main() {
     state.track_dirty = true;
 
     const auto& first = state.track.getFirstNode();
-    car.loadParams(path_utils::assetPath("assets/config.yaml").string());
+    car.loadParams(path_utils::assetPath("config.yaml").string());
     car.setPosition(first.position);
     car.setOrientation(glm::quatLookAt(first.forward, first.tiltedUp));
     // state.road = state.track.find_vertex(car.getPosition(), car.getCursor());
 
-    camera.loadParams(path_utils::assetPath("assets/config.yaml").string());
+    camera.loadParams(path_utils::assetPath("config.yaml").string());
     camera.update(car);
 
     state.VAOs[0] = VAO::gen();

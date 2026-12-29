@@ -100,6 +100,8 @@ add_custom_target(assets
 		"${CMAKE_CURRENT_BINARY_DIR}/assets1.hpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/assets2.hpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/assets3.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets4.hpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/assets5.hpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out0.cpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
@@ -107,9 +109,9 @@ add_custom_target(assets
 		"${CMAKE_CURRENT_BINARY_DIR}/out4.cpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out5.cpp"
 	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_CURRENT_BINARY_DIR}"
-	COMMAND ${CMAKE_COMMAND} -E copy_directory
-		"${CMAKE_SOURCE_DIR}/assets"
-		"${CMAKE_CURRENT_BINARY_DIR}/assets"
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different
+		"${CMAKE_SOURCE_DIR}/assets/config.yaml"
+		"${CMAKE_CURRENT_BINARY_DIR}/config.yaml"
 )
 
 add_executable(main

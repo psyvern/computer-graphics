@@ -378,17 +378,18 @@ def main(assets: Path, output: Path):
     update_4 = should_update(assets / "segments", output / "out4.cpp")
     update_5 = should_update(assets / "profiles", output / "out5.cpp")
 
-    if not os.path.exists(output / "assets.hpp"):
-        with open(output / "assets.hpp", "w") as output_file:
-            output_file.write("""#pragma once
-
+    assets_header = """#pragma once
 #include "assets0.hpp"
 #include "assets1.hpp"
 #include "assets2.hpp"
 #include "assets3.hpp"
 #include "assets4.hpp"
 #include "assets5.hpp"
-    """)
+"""
+    assets_header_path = output / "assets.hpp"
+    if (not assets_header_path.exists() or assets_header_path.read_text() != assets_header):
+        with open(assets_header_path, "w") as output_file:
+            output_file.write(assets_header)
 
     if update_0 or update_1 or update_2 or update_3 or update_4 or update_5:
         if update_0:
