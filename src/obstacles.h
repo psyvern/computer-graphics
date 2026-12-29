@@ -401,10 +401,11 @@ class BoosterObstacle final : public Obstacle {
 struct ObstacleBlueprint {
     float weight = 1.0f;
     float heightOffset = 0.0f;
-    int wallCount = 1; // 1 = obstacle simple, >1 = mur orthogonal côte à côte
-    float wallStep =
-        0.0f; // espace supplémentaire entre deux éléments côte à côte
+    int wallCount = 1;              // 1 = simple obstacle, >1 = wall
+    float wallStep = 0.0f;          // additional space for wall
     float wallGap = 0.0f;
+    float minHoleRadius = 0.0f;     // 0 = regular obstacles, >0 = hole
+    float maxHoleRadius = 0.0f;     // must be > minHoleRadius
     std::function<std::shared_ptr<
         Obstacle>(const glm::vec3& worldPos, const glm::quat& worldRot)>
         create;
@@ -449,7 +450,7 @@ class SegmentObstacleSpawner {
     }
 
     void spawnForSegment(
-        const PlacedSegment& placedSegment,
+        PlacedSegment& placedSegment,
         std::vector<std::shared_ptr<Obstacle>>& outObstacles
     ) {
         const auto& nodes = placedSegment.segment->getNodes();
@@ -527,6 +528,21 @@ class SegmentObstacleSpawner {
             const int count = std::clamp(bp.wallCount, 1, 5);
             const float lateralCenter =
                 std::clamp(lateralGaussianDist(rng_), -maxLateral, maxLateral);
+
+            if (bp.minHoleRadius != 0.0f) {
+                std::uniform_real_distribution<float> radius(bp.minHoleRadius, bp.maxHoleRadius);
+                
+                const glm::vec2 spawnPos(lateralCenter, sampleProfileY(profile, lateralCenter));
+
+                placedSegment.holes.push_back({
+                    .distance = localDist,
+                    .u = profile.getProfileContact(spawnPos).positionAlongProfile,
+                    .radius = radius(rng_)
+                });
+
+                nextGlobalDistance_ += spacing_;
+                continue;
+            }
 
             // Espacement orthogonal entre éléments côte à côte (ex: diamètre
             // ~1.0f + wallGap)

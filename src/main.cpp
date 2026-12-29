@@ -358,6 +358,10 @@ int main() {
                             20.0f  // accelRate
                         );
                     },
+            }, {
+                .weight = 0.7f,
+                .minHoleRadius = 2.0f,
+                .maxHoleRadius = 3.0f,
             } },
         obstacleSpacing,
         halfWidth,
@@ -520,12 +524,14 @@ int main() {
     state.trackVAO.enableAttributeArray(1);
     state.trackVAO.enableAttributeArray(2);
     state.trackVAO.enableAttributeArray(3);
+    state.trackVAO.enableAttributeArray(4);
     state.trackVBO = VBO::create(
         {
             { GL_FLOAT, 3 },
             { GL_FLOAT, 3 },
             { GL_FLOAT, 2 },
             { GL_FLOAT, 3 },
+            { GL_FLOAT, 2 },
     }
     );
 
@@ -668,7 +674,7 @@ auto debug_screen(GameState const& state) {
                             "{:.3f}\n{:.3f}",
                             car.track_contact.t(),
                             car.track_contact.s() /
-                                state.track.getCurrentSegment().profile->getWidth()
+                                state.track.getSegment(car.getCursor().segment).profile->getWidth()
                         )
                     )
                 )
@@ -705,7 +711,7 @@ auto title_menu(GameState& state) {
                         [&] {
                             state.in_title_menu = false;
                             resetRunWithSelectedDifficulty(
-                                state, *state.track.getCurrentSegment().profile
+                                state, *state.track.getSegment(car.getCursor().segment).profile
                             );
                         }
                     ).hover_bg(0xFF3A7BD5))
@@ -853,6 +859,7 @@ void render(GameState* state) {
     lit.uniform("viewProj", projection * view);
     lit.uniform("viewPosition", camera.getPosition());
     lit.uniform("emissive", vec3(0.0f));
+    lit.uniform("holeCount", 0);
 
     state->lighting.upload(lit);
 
@@ -893,7 +900,6 @@ void render(GameState* state) {
         state->meshes.simple_tire.draw(state->meshVBO);
     }
 
-    // Obstacles dans la portée d'affichage
     const float carDistance = state->track.distanceAt(car.getCursor());
 
     state->meshVAO.bind();
@@ -919,6 +925,18 @@ void render(GameState* state) {
     if (state->track_dirty) {
         state->trackVBO.data(state->track_data, GL_STATIC_DRAW);
         state->track_dirty = false;
+    }
+
+    constexpr int MAX_HOLES = 16;
+    const auto holes = state->track.getHolesAroundCursor(car.getCursor());
+    const int holeCount = std::min(static_cast<int>(holes.size()), MAX_HOLES);
+
+    lit.uniform("holeCount", holeCount);
+    for (int i = 0; i < holeCount; i++) {
+        lit.uniform(
+            std::format("holes[{}]", i).c_str(),
+            vec4(holes[i].u, holes[i].distance, holes[i].radius, 1.0f)
+        );
     }
 
     glDisable(GL_CULL_FACE);

@@ -191,6 +191,7 @@ TrackMesh::TrackMesh(const std::vector<TrackNode>& nodes, const TrackProfile& pr
 			v.position = n.position + n.right * p.position.x + n.tiltedUp * p.position.y;
 			v.normal = n.right * p.normal.x + n.tiltedUp * p.normal.y;
 			v.uv = glm::vec2(p.u / width, n.distance * trackTextureAspectRatio / width);
+			v.trackCoordinates = glm::vec2(p.u, n.distance);
 			vertices.push_back(v);
 		}
 	}
@@ -509,13 +510,14 @@ std::tuple<std::vector<float>, std::vector<unsigned int>> Track::mesh(const Trac
 
 		TrackMesh mesh(nodes, *currentSegment.profile);
 
-		mesh_vertex_data.reserve(mesh.getVertices().size() * 11);
+		mesh_vertex_data.reserve(mesh.getVertices().size() * 13);
 		for (const TrackVertex& v : mesh.getVertices()) {
 			mesh_vertex_data.insert(mesh_vertex_data.end(), {
 				v.position.x, v.position.y, v.position.z,
 				1.0f, 1.0f, 1.0f,
 				v.uv.x, v.uv.y,
-				v.normal.x, v.normal.y, v.normal.z
+				v.normal.x, v.normal.y, v.normal.z,
+				v.trackCoordinates.x, v.trackCoordinates.y
 			});
 		}
 
@@ -595,12 +597,14 @@ std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor, int penalty)
 	}
 	nodeId = std::max(0, nodeId);
 
-	/* Update cursor */
-	cursor.segment = segmentId;
-	cursor.node = nodeId;
-
 	const PlacedSegment& seg = placedSegments.at(segmentId);
 	const std::vector<TrackNode>& nodes = seg.segment->getNodes();
+	nodeId = std::min(nodeId, static_cast<int>(nodes.size()) - 2);
+
+	/* Update cursor */
+	cursor.segment = static_cast<unsigned int>(segmentId);
+	cursor.node = static_cast<unsigned int>(nodeId);
+
 	const TrackNode node = seg.nodeToWorld(nodes[nodeId]);
 
 	auto profile = seg.profile;
@@ -655,4 +659,27 @@ std::pair<std::shared_ptr<const TrackSegment>,std::shared_ptr<const TrackProfile
 		segments[segmentDistribution(gen)],
 		profiles[profileDistribution(gen)]
 	};
+}
+
+std::vector<TrackHole> Track::getHolesAroundCursor(const TrackCursor& cursor) const {
+	std::vector<TrackHole> result;
+
+	const int currentSegmentIdx = static_cast<int>(cursor.segment);
+	const int forwardOffset = 1, backwardsOffset = 1;
+
+	const int start = std::max(currentSegmentIdx - backwardsOffset, 0);
+	const int end = std::min(static_cast<int>(placedSegments.size()) - 1, currentSegmentIdx + forwardOffset);
+
+	for (int i = start; i <= end; i++) {
+		const PlacedSegment& seg = placedSegments.at(i);
+		for (const TrackHole& h : seg.holes) {
+			result.push_back(h.toWorld(seg.distanceFromStart));
+		}
+	}
+
+	return result;
+}
+
+void Track::addHoleObstacle(PlacedSegment& seg, const TrackHole& hole) {
+	seg.holes.push_back(hole);
 }

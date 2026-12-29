@@ -6,6 +6,7 @@ in vec3 vWorldPos;
 in vec3 vNormal;
 in vec2 vUV;
 in vec3 vColor;
+in vec2 vTrackCoords;
 
 struct Material {
     vec3 ambient;
@@ -62,6 +63,10 @@ vec3 gAmbient;
 vec3 gDiffuse;
 vec3 gSpecular;
 
+#define MAX_HOLES 16
+uniform int holeCount;
+uniform vec4 holes[MAX_HOLES];
+
 void accumulate(vec3 lightDirection, 
                 vec3 viewDirection,
                 vec3 normal,
@@ -108,6 +113,14 @@ void calculateSpotLight(SpotLight light, vec3 normal, vec3 viewDirection, vec3 t
 }
 
 void main() {
+    int activeHoleCount = min(holeCount, MAX_HOLES);
+    for (int i = 0; i < activeHoleCount; i++) {
+        if (holes[i].w < 0.5) continue;
+
+        float dist = length(vTrackCoords - holes[i].xy);
+        if (dist < holes[i].z) discard;
+    }
+
     gAmbient = vec3(0.0);
     gDiffuse = vec3(0.0);
     gSpecular = vec3(0.0);

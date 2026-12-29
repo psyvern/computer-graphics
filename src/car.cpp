@@ -224,8 +224,29 @@ void Car::move(
     auto prev_distance = track_contact.distance;
     track_contact = track.locate(this->position, track_cursor);
 
+    bool inHole = false;
+    const auto& holes = track.getHolesAroundCursor(track_cursor);
+
+    if (holes.size() != 0) {
+        const PlacedSegment& seg = track.getSegment(track_cursor.segment);
+        const auto& nodes = seg.segment->getNodes();
+        const float dist = seg.distanceFromStart + glm::mix(
+            nodes[track_cursor.node].distance,
+            nodes[track_cursor.node + 1].distance,
+            track_contact.lambda
+        );
+        
+        for (int i = 0; i < holes.size() && !inHole; i++) {
+            const TrackHole& h = holes.at(i);
+            inHole |= glm::length(glm::vec2(
+                track_contact.s() - h.u,
+                dist - h.distance
+            )) < h.radius;
+        }
+    }
+
     auto prev_on_floor = on_floor;
-    on_floor = (on_floor && track_contact.overshoot <= params.edgeTolerance) ||
+    on_floor = !inHole && (on_floor && track_contact.overshoot <= params.edgeTolerance) ||
                (track_contact.overshoot <= 0 &&
                    track_contact.distance < 1e-3f && prev_distance >= 0);
 
@@ -283,6 +304,27 @@ void Car::respawn(const Track& track, const std::vector<std::shared_ptr<Obstacle
                 valid = false;
             }
         }
+
+        bool inHole = false;
+        const auto& holes = track.getHolesAroundCursor(track_cursor);
+        if (holes.size() != 0) {
+            const PlacedSegment& seg = track.getSegment(track_cursor.segment);
+            const auto& nodes = seg.segment->getNodes();
+            const float dist = seg.distanceFromStart + glm::mix(
+                nodes[track_cursor.node].distance,
+                nodes[track_cursor.node + 1].distance,
+                track_contact.lambda
+            );
+            
+            for (int i = 0; i < holes.size() && !inHole; i++) {
+                const TrackHole& h = holes.at(i);
+                inHole |= glm::length(glm::vec2(
+                    track_contact.s() - h.u,
+                    dist - h.distance
+                )) < h.radius;
+            }
+        }
+
     } while(!valid && i++ < maxIterations);
 
     this->position = position;

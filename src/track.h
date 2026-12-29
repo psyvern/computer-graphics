@@ -42,6 +42,7 @@ struct TrackVertex {
 	glm::vec3 position;
 	glm::vec3 normal;
 	glm::vec2 uv;
+	glm::vec2 trackCoordinates;
 };
 
 struct ProfilePoint {
@@ -137,6 +138,16 @@ public:
 	ProfilePoint pointAtU(float u) const;
 };
 
+struct TrackHole {
+	float distance;		// Local distance along the segment
+	float u;			// Local distance along the profile
+	float radius;
+
+	TrackHole toWorld(float distanceFromStart) const {
+		return { distance + distanceFromStart, u, radius };
+	}
+};
+
 /**
  * Contains an actively placed TrackSegment with its TrackProfile
  */
@@ -146,6 +157,7 @@ struct PlacedSegment {
 	std::shared_ptr<const TrackProfile> profile;
 	glm::mat4 toWorld, toLocal;
 	float distanceFromStart;
+	std::vector<TrackHole> holes;
 
 	TrackNode nodeToWorld(const TrackNode& node) const {
 		return {
@@ -202,8 +214,9 @@ public:
 		return first.nodeToWorld(first.segment->getNodes().front()); 
 	}
 
-	const PlacedSegment& getCurrentSegment() const { return placedSegments.at(nextId - 1); }
+	const PlacedSegment& getSegment(const unsigned int id) const { return placedSegments.at(id); }
 	const PlacedSegment& getLastPlacedSegment() const { return placedSegments.back(); }
+	PlacedSegment& getLastPlacedSegment() { return placedSegments.back(); }
 
 	TrackContact locate(const glm::vec3& worldPosition, TrackCursor& cursor) const;
 
@@ -220,6 +233,9 @@ public:
 		const std::vector<TrackNode>& nodes = seg.segment->getNodes();
 		return seg.distanceFromStart + nodes[std::min(cursor.node, (unsigned int)nodes.size() - 1)].distance;
 	}
+
+	std::vector<TrackHole> getHolesAroundCursor(const TrackCursor& cursor) const;
+	void addHoleObstacle(PlacedSegment& seg, const TrackHole& hole);
 };
 
 class TrackGenerator {
