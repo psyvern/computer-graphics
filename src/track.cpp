@@ -1,6 +1,7 @@
 #include "track.h"
 
 #include <fstream>
+#include <spanstream>
 #include <sstream>
 #include <filesystem>
 
@@ -82,10 +83,7 @@ TrackNode TrackSegment::applyTilt(TrackNode current) {
 	return current;
 }
 
-static std::tuple<std::vector<BezierKnot>, TrackSegmentProperties> parseTrackSegment(const std::string& path) {
-	std::ifstream file(path);
-	if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
-
+static std::tuple<std::vector<BezierKnot>, TrackSegmentProperties> segment_from_stream(std::istream& file) {
 	std::vector<BezierKnot> knots;
 	TrackSegmentProperties props{};
 	std::string line;
@@ -131,8 +129,18 @@ TrackSegment::TrackSegment(std::vector<BezierKnot> knots, TrackSegmentProperties
 }
 
 TrackSegment TrackSegment::fromFile(const std::string& path, int samplesPerCurve) {
-	auto result = parseTrackSegment(path);
-	return TrackSegment(std::get<0>(result), std::get<1>(result), samplesPerCurve);
+	auto stream = std::ifstream(path);
+	if (!stream) throw std::runtime_error("File " + path + " cannot be opened.");
+
+	auto [knots, props] = segment_from_stream(stream);
+	return TrackSegment(knots, props, samplesPerCurve);
+}
+
+TrackSegment TrackSegment::fromData(const std::span<const u8>& data, int samplesPerCurve) {
+	auto stream = std::ispanstream(reinterpret_cast<const std::span<char>&>(data));
+
+	auto [knots, props] = segment_from_stream(stream);
+	return TrackSegment(knots, props, samplesPerCurve);
 }
 
 void TrackSegment::build(int samplesPerCurve) {
@@ -205,19 +213,16 @@ TrackProfile::TrackProfile(std::vector<BezierKnot2D> knots, bool loop, int sampl
 	build(samplesPerCurve);
 }
 
-TrackProfile TrackProfile::fromFile(const std::string& path, int samplesPerCurve) {
-	std::ifstream file(path);
-	if (!file) throw std::runtime_error("File " + path + " cannot be opened.");
-	
+TrackProfile profile_from_stream(std::istream& stream, int samplesPerCurve) {
 	std::vector<BezierKnot2D> knots;
 	std::string line;
 	bool loop = false;
 
-	std::getline(file, line);
+	std::getline(stream, line);
 	std::istringstream ss(line);
 	ss >> loop;	
 
-	while (std::getline(file, line)) {
+	while (std::getline(stream, line)) {
 		if (line.empty() || line[0] == '#') continue;
 
 		std::istringstream ss(line);
@@ -230,8 +235,18 @@ TrackProfile TrackProfile::fromFile(const std::string& path, int samplesPerCurve
 		knots.push_back(k);
 	}
 
-	TrackProfile profile(std::move(knots), loop, samplesPerCurve);
-	return profile;
+	return { std::move(knots), loop, samplesPerCurve };
+}
+
+TrackProfile TrackProfile::fromFile(const std::string& path, int samplesPerCurve) {
+	auto stream = std::ifstream(path);
+	if (!stream) throw std::runtime_error("File " + path + " cannot be opened.");
+	return profile_from_stream(stream, samplesPerCurve);
+}
+
+TrackProfile TrackProfile::fromData(const std::span<const u8>& data, int samplesPerCurve) {
+	auto stream = std::spanstream(reinterpret_cast<const std::span<char>&>(data));
+	return profile_from_stream(stream, samplesPerCurve);
 }
 
 ProfilePoint TrackProfile::evaluateBezierPoints(const BezierKnot2D& a, const BezierKnot2D& b, float t) {

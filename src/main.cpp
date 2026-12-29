@@ -288,17 +288,23 @@ float get_scale() {
 }
 
 int main() {
+    auto track_segments = assets::Segments::create();
+    std::vector<std::shared_ptr<const TrackSegment>> segments;
+    for (auto segment : track_segments.all()) {
+        segments.push_back(std::make_shared<const TrackSegment>(*segment));
+    }
+
+    auto track_profiles = assets::Profiles::create();
+    std::vector<std::shared_ptr<const TrackProfile>> profiles;
+    for (auto profile : track_profiles.all()) {
+        profiles.push_back(std::make_shared<const TrackProfile>(*profile));
+    }
+
+    TrackGenerator gen = TrackGenerator(segments, profiles);
+
     // Temporary solution
-    auto profile = TrackProfile::fromFile(
-        path_utils::assetPath("assets/profiles/profile_U.txt").string(), 16
-    );
-
-    TrackGenerator gen = TrackGenerator::fromDirectory(
-        path_utils::assetPath("assets/segments").string(),
-        path_utils::assetPath("assets/profiles").string()
-    );
-
     float halfWidth = 0.0f;
+    auto profile = track_profiles.U;
     for (const ProfilePoint& point : profile.getPoints()) {
         halfWidth = std::max(halfWidth, std::abs(point.position.x));
     }

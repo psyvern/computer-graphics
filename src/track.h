@@ -3,9 +3,11 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "types.h"
 #include <deque>
 #include <memory>
 #include <random>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -98,6 +100,7 @@ public:
 
 	TrackSegment(std::vector<BezierKnot> knots, TrackSegmentProperties props, int samplesPerCurve = 32);
 	static TrackSegment fromFile(const std::string& path, int samplesPerCurve = 32);
+	static TrackSegment fromData(const std::span<const u8>& data, int samplesPerCurve = 32);
 
 	const std::vector<TrackNode>& getNodes() const { return nodes; }
 	const TrackSegmentProperties& getProperties() const { return properties; }
@@ -122,7 +125,8 @@ public:
 
 	TrackProfile() = default;
 	TrackProfile(std::vector<BezierKnot2D> knots, bool loop, int samplesPerCurve);
-	static TrackProfile fromFile(const std::string& path, int samplesPerCurve);
+	static TrackProfile fromFile(const std::string& path, int samplesPerCurve = 32);
+	static TrackProfile fromData(const std::span<const u8>& path, int samplesPerCurve = 32);
 
 	const std::vector<ProfilePoint>& getPoints() const { return points; }
 	bool isLoop() const { return loop; }

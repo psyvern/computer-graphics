@@ -1,6 +1,7 @@
 import os
 import sys
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
@@ -14,6 +15,13 @@ def should_update(input: Path, output: Path) -> bool:
     return (not os.path.exists(output)) or mtime_with_subdirs(input) > os.path.getmtime(
         output
     )
+
+
+def make_all(type: str, values: Iterable[str]) -> str:
+    return f"""std::vector<const {type}*> all() const {{
+        return {{{"".join(f"\n            &{x}," for x in values)}
+        }};
+    }}"""
 
 
 def bool_to_str(value: bool) -> str:
@@ -280,11 +288,95 @@ assets::Shaders::Shaders():
         output_file.write(output_text)
 
 
+def build_segments(input: Path, output: Path, output2: Path):
+    files = sorted((x.removesuffix(".txt"), input / x) for x in os.listdir(input))
+
+    output_text = f"""#pragma once
+
+#include "../src/track.h"
+
+namespace assets {{
+struct Segments {{
+    {"\n    ".join(f"TrackSegment {x};" for x, _ in files)}
+
+    static Segments create() {{ return {{}}; }};
+
+    {make_all("TrackSegment", (x for x, _ in files))}
+
+  private:
+    Segments();
+}};
+}};
+"""
+
+    with open(output, "w") as output_file:
+        output_file.write(output_text)
+
+    output_text = f"""#include "assets4.hpp"
+#include "../bytes_literal.hpp"
+#include <cstdint>
+#include <experimental/array>
+
+namespace segment_data {{
+    {"\n    ".join(format_array(name, path) for name, path in files)}
+}};
+
+assets::Segments::Segments():
+    {",\n    ".join(f"{name}(TrackSegment::fromData(segment_data::{name}))" for name, _ in files)} {{}}
+"""
+
+    with open(output2, "w") as output_file:
+        output_file.write(output_text)
+
+
+def build_profiles(input: Path, output: Path, output2: Path):
+    files = sorted((x.removesuffix(".txt"), input / x) for x in os.listdir(input))
+
+    output_text = f"""#pragma once
+
+#include "../src/track.h"
+
+namespace assets {{
+struct Profiles {{
+    {"\n    ".join(f"TrackProfile {x};" for x, _ in files)}
+
+    static Profiles create() {{ return {{}}; }};
+
+    {make_all("TrackProfile", (x for x, _ in files))}
+
+  private:
+    Profiles();
+}};
+}};
+"""
+
+    with open(output, "w") as output_file:
+        output_file.write(output_text)
+
+    output_text = f"""#include "assets5.hpp"
+#include "../bytes_literal.hpp"
+#include <cstdint>
+#include <experimental/array>
+
+namespace profile_data {{
+    {"\n    ".join(format_array(name, path) for name, path in files)}
+}};
+
+assets::Profiles::Profiles():
+    {",\n    ".join(f"{name}(TrackProfile::fromData(profile_data::{name}))" for name, _ in files)} {{}}
+"""
+
+    with open(output2, "w") as output_file:
+        output_file.write(output_text)
+
+
 def main(assets: Path, output: Path):
     update_0 = should_update(assets / "sounds", output / "out0.cpp")
     update_1 = should_update(assets / "textures", output / "out1.cpp")
     update_2 = should_update(assets / "meshes", output / "out2.cpp")
     update_3 = should_update(assets / "shaders", output / "out3.cpp")
+    update_4 = should_update(assets / "segments", output / "out4.cpp")
+    update_5 = should_update(assets / "profiles", output / "out5.cpp")
 
     if not os.path.exists(output / "assets.hpp"):
         with open(output / "assets.hpp", "w") as output_file:
@@ -294,9 +386,11 @@ def main(assets: Path, output: Path):
 #include "assets1.hpp"
 #include "assets2.hpp"
 #include "assets3.hpp"
+#include "assets4.hpp"
+#include "assets5.hpp"
     """)
 
-    if update_0 or update_1 or update_2 or update_3:
+    if update_0 or update_1 or update_2 or update_3 or update_4 or update_5:
         if update_0:
             build_sounds(
                 assets / "sounds",
@@ -320,6 +414,18 @@ def main(assets: Path, output: Path):
                 assets / "shaders",
                 output / "assets3.hpp",
                 output / "out3.cpp",
+            )
+        if update_4:
+            build_segments(
+                assets / "segments",
+                output / "assets4.hpp",
+                output / "out4.cpp",
+            )
+        if update_5:
+            build_profiles(
+                assets / "profiles",
+                output / "assets5.hpp",
+                output / "out5.cpp",
             )
 
 

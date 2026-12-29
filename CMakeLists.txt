@@ -104,6 +104,8 @@ add_custom_target(assets
 		"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
 		"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out4.cpp"
+		"${CMAKE_CURRENT_BINARY_DIR}/out5.cpp"
 	COMMAND python "${CMAKE_SOURCE_DIR}/build.py" "${CMAKE_SOURCE_DIR}/assets" "${CMAKE_CURRENT_BINARY_DIR}"
 	COMMAND ${CMAKE_COMMAND} -E copy_directory
 		"${CMAKE_SOURCE_DIR}/assets"
@@ -115,6 +117,8 @@ add_executable(main
 	"${CMAKE_CURRENT_BINARY_DIR}/out1.cpp"
 	"${CMAKE_CURRENT_BINARY_DIR}/out2.cpp"
 	"${CMAKE_CURRENT_BINARY_DIR}/out3.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out4.cpp"
+	"${CMAKE_CURRENT_BINARY_DIR}/out5.cpp"
 	src/audio.cpp
 	src/camera.cpp
 	src/car.cpp
