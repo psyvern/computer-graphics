@@ -8,6 +8,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Self, final, override
 
+IS_WINDOWS = sys.platform == "win32"
+
 
 def snake_to_pascal(text: str) -> str:
     return "".join(word.capitalize() for word in text.split("_"))
@@ -33,19 +35,6 @@ def should_update(input: Path, output: Path) -> bool:
 
 def bool_to_str(value: bool) -> str:
     return "true" if value else "false"
-
-
-def format_bytes(data: bytes) -> str:
-    return f'bytes_literals::to_bytes("{data.hex()}")'
-
-
-def format_array(name: str, path: Path) -> str:
-    data = path.read_bytes()
-    size = len(data)
-    # size = os.path.getsize(path)
-
-    # return f"""static constexpr std::array<u8, {size}> {name} = {{\n    #embed "{path}"\n}};"""
-    return f"""static constexpr std::array<u8, {size}> {name} = {{ {", ".join(str(x) for x in data)} }};"""
 
 
 @dataclass
@@ -149,9 +138,15 @@ class DataAsset(Asset):
     @override
     @final
     def data_text(self) -> str:
-        return format_array(
-            self.name(), Path("../assets/" + "/".join(self.path) + "." + self.extension)
-        )
+        path = Path("../assets/" + "/".join(self.path) + "." + self.extension)
+
+        if IS_WINDOWS:
+            data = path.read_bytes()
+            size = len(data)
+            return f"""static constexpr std::array<u8, {size}> {self.name()} = {{ {", ".join(map(str, data))} }};"""
+        else:
+            size = os.path.getsize(path)
+            return f"""static constexpr std::array<u8, {size}> {self.name()} = {{\n    #embed "{path}"\n}};"""
 
     @classmethod
     def from_config(cls, path: list[str], input: Path, config) -> Self:
