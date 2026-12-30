@@ -27,13 +27,10 @@ class Camera {
 
   private:
     glm::vec3 position;
-    glm::vec3 rotation;
     glm::vec3 target;
     glm::vec3 up;
     glm::quat orientation;
     f32 distance;
-
-    float smoothedSpeedRatio = 0.5f;
 
     CameraParams params;
 

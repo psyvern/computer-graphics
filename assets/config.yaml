@@ -4,8 +4,7 @@ CameraParams:
   height: 2.0
   lookAhead: 3.0
   heightAboveTarget: 1.0
-  speedSmoothing: 0.01
-  chaseSpeed: 0.8
+  chaseSpeed: 0.2
 
 CarParams:
   maxSpeed: 0.3
