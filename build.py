@@ -85,6 +85,9 @@ class Asset:
 
     @final
     def read(base: Path, path: list[str], config: dict[str, Any]) -> "Asset | None":
+        if path[-1].startswith("."):
+            return None
+
         input = base / "/".join(path)
         if input.is_dir():
             config: dict[str, Any] = {}
