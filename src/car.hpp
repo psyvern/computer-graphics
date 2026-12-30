@@ -1,30 +1,13 @@
 #pragma once
 
 #include "audio.hpp"
+#include "config.hpp"
 #include "controls.hpp"
 #include "obstacles.h"
 #include "track.h"
 #include "types.h"
 
 #include <glm/gtc/quaternion.hpp>
-
-struct CarParams {
-    float maxSpeed;
-    float maxBoostSpeed;
-    float groundedTurnSpeed;
-    float airborneRollSpeed;
-    float airborneYawSpeed;
-    float airbornePitchSpeed;
-    float turnSpeedMultiplier;
-    float acceleration;
-    float boostAcceleration;
-    float drag;
-    float airDrag;
-    float flipTime;
-    float edgeTolerance;
-    float fallDepth;
-    int fallFrames;
-};
 
 class Car {
   private:
@@ -49,8 +32,6 @@ class Car {
     u32 slide_time = 0;
 
     TrackCursor track_cursor;
-
-    CarParams params;
 
   public:
     Car() = default;
@@ -80,9 +61,11 @@ class Car {
         AudioManager& audio,
         float speed_multiplier
     );
-    void respawn(const Track& track, const std::vector<std::shared_ptr<Obstacle>>& obstacles);
+    void respawn(
+        const Track& track,
+        const std::vector<std::shared_ptr<Obstacle>>& obstacles
+    );
 
-    void loadParams(const std::string& path);
-
+    config::Car config;
     TrackContact track_contact;
 };
