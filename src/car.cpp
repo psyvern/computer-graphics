@@ -10,8 +10,6 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/projection.hpp>
 #include <numbers>
-#include <rfl.hpp>
-#include <rfl/yaml.hpp>
 
 using glm::vec3;
 
@@ -242,7 +240,7 @@ void Car::move(
     }
 
     auto prev_on_floor = on_floor;
-    on_floor = !inHole && (on_floor && track_contact.overshoot <= params.edgeTolerance) ||
+    on_floor = !inHole && (on_floor && track_contact.overshoot <= config.edgeTolerance) ||
                (track_contact.overshoot <= 0 &&
                    track_contact.distance < 1e-3f && prev_distance >= 0);
 

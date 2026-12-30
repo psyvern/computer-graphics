@@ -17,8 +17,6 @@ namespace config {
         float lookAhead;
         /// Height offset applied to Camera's lookAt target
         float heightAboveTarget;
-        /// How quickly the Camera reacts to changes in speed
-        float speedSmoothing;
         /// How quickly the Camera follows the Car
         float chaseSpeed;
     };
@@ -49,7 +47,7 @@ namespace config {
             std::ifstream file(path);
             if (!file)
                 throw std::runtime_error(
-                    std::format("File {} cannot be opened.", path)
+                    std::format("File {} cannot be opened.", path.string())
                 );
 
             auto result = rfl::yaml::read<Config>(file);
@@ -57,7 +55,7 @@ namespace config {
                 throw std::runtime_error(
                     std::format(
                         "Failed to parse config from {}: {}",
-                        path,
+                        path.string(),
                         result.error().what()
                     )
                 );

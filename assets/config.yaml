@@ -1,4 +1,4 @@
-CameraParams:
+camera:
   distance: 2.5
   extraDistanceAtMaxSpeed: 0.35
   height: 2.0
@@ -6,7 +6,7 @@ CameraParams:
   heightAboveTarget: 1.0
   chaseSpeed: 0.2
 
-CarParams:
+car:
   maxSpeed: 0.3
   maxBoostSpeed: 0.5
   groundedTurnSpeed: 2.0
