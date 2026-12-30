@@ -44,10 +44,8 @@ def format_array(name: str, path: Path) -> str:
     size = len(data)
     # size = os.path.getsize(path)
 
-    return f"""static const std::array<u8, {size}> {name} = {format_bytes(data)};"""
-    # return f"""static constexpr std::array<u8, {size}> {name} = {{
-    #     #embed "{path}"
-    # }};"""
+    # return f"""static constexpr std::array<u8, {size}> {name} = {{\n    #embed "{path}"\n}};"""
+    return f"""static constexpr std::array<u8, {size}> {name} = {{ {", ".join(str(x) for x in data)} }};"""
 
 
 @dataclass
