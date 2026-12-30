@@ -118,6 +118,9 @@ AudioSource AudioSource::create() {
 void AudioSource::pitch(f32 value) { alSourcef(id, AL_PITCH, value); }
 void AudioSource::gain(f32 value) { alSourcef(id, AL_GAIN, value); }
 void AudioSource::loop(bool value) { alSourcei(id, AL_LOOPING, value); }
+void AudioSource::relative(bool value) {
+    alSourcei(id, AL_SOURCE_RELATIVE, value);
+}
 
 void AudioSource::position(glm::vec3 value) {
     alSource3f(id, AL_POSITION, value.x, value.y, value.z);
@@ -190,27 +193,50 @@ audio::Context::~Context() {
     }
 }
 
+AudioSource& audio::Sources::find() {
+    for (auto i = index; i < MAX_DYNAMIC_SOURCES; i++) {
+        auto& source = dynamic[i];
+        if (source.state() != AudioSourceState::PLAYING) {
+            index = i;
+            return source;
+        }
+    }
+
+    for (std::size_t i = 0; i < index; i++) {
+        auto& source = dynamic[i];
+        if (source.state() != AudioSourceState::PLAYING) {
+            index = i;
+            return source;
+        }
+    }
+
+    index += 1;
+    index %= MAX_DYNAMIC_SOURCES;
+
+    return dynamic[index];
+}
+
 AudioManager::AudioManager()
     : device(audio::Device()), context(audio::Context(device)),
       sounds(assets::Sounds::create()) {
-    ALfloat listenerOri[] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f };
 
-    alListener3f(AL_POSITION, 0, 0, 1.0f);
-    alListener3f(AL_VELOCITY, 0, 0, 0);
-    alListenerfv(AL_ORIENTATION, listenerOri);
-
-    sources.car = AudioSource::create();
     sources.car.gain(0);
     sources.car.loop(true);
     sources.car.buffer(sounds.engine);
     sources.car.play();
 
-    sources.music = AudioSource::create();
     sources.music.gain(0.15);
     sources.music.loop(true);
+    sources.music.relative(true);
     sources.music.buffer(sounds.song1);
     sources.music.play();
+}
 
-    sources.other = AudioSource::create();
-    sources.other.buffer(sounds.bumper);
+void AudioManager::position(glm::vec3 value) {
+    alListener3f(AL_POSITION, value.x, value.y, value.z);
+}
+
+void AudioManager::orientation(glm::vec3 forward, glm::vec3 up) {
+    std::array buffer = { forward.x, forward.y, forward.z, up.x, up.y, up.z };
+    alListenerfv(AL_ORIENTATION, buffer.data());
 }

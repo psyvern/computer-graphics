@@ -1078,6 +1078,8 @@ void update(GLFWwindow* window, GameState& state, float dt) {
 
     // state.road = state.track.locate(car.getPosition(), car.getCursor());
     camera.update(car);
+    state.audio.position(camera.getPosition());
+    state.audio.orientation(camera.orientation * vec3(0, 0, -1), camera.up);
 
     for (auto& particle : state.particles) {
         particle.lifetime -= 1;

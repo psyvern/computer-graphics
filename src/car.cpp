@@ -69,6 +69,7 @@ void Car::move(
     audio.sources.car.pitch((sound_counter / 60.0f) / 2.0f + 0.5f);
     // Between 0 and 1
     audio.sources.car.gain(sound_counter / 60.0f);
+    audio.sources.car.position(position);
 
     if (rotation_speed == glm::vec2(0)) {
         if (on_floor)
@@ -116,7 +117,9 @@ void Car::move(
             speed += orientation * vec3(0, 1, 0) * 0.25f;
             on_floor = false;
 
-            audio.sources.other.play(audio.sounds.jump);
+            auto& source = audio.sources.find();
+            source.position(position);
+            source.play(audio.sounds.jump);
         } else if (jump_state == 1) {
             rotation_speed =
                 glm::vec2(-controls.horizontal, -controls.vertical);
@@ -150,7 +153,9 @@ void Car::move(
                 speed = up * 0.25f;
             }
 
-            audio.sources.other.play(audio.sounds.jump, 0.75);
+            auto& source = audio.sources.find();
+            source.position(position);
+            source.play(audio.sounds.jump, 0.75);
         }
     }
 
@@ -204,9 +209,9 @@ void Car::move(
             slide_time = 20 * glm::length(speed) / max_speed;
             slide_time = std::max(slide_time, static_cast<u32>(20));
 
-            if (audio.sources.other.state() != AudioSourceState::PLAYING) {
-                audio.sources.other.play(obstacle->get_sound(audio.sounds));
-            }
+            auto& source = audio.sources.find();
+            source.position(carPos);
+            source.play(obstacle->get_sound(audio.sounds));
         }
     }
 
@@ -245,7 +250,10 @@ void Car::move(
                    track_contact.distance < 1e-3f && prev_distance >= 0);
 
     if (!prev_on_floor && on_floor) {
-        audio.sources.other.play(audio.sounds.land);
+        auto& source = audio.sources.find();
+        std::println("{}", position);
+        source.position(position);
+        source.play(audio.sounds.land);
     }
 
     if (!on_floor) {

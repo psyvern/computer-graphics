@@ -10,8 +10,6 @@ class Camera {
   private:
     glm::vec3 position;
     glm::vec3 target;
-    glm::vec3 up;
-    glm::quat orientation;
     f32 distance;
 
   public:
@@ -21,5 +19,7 @@ class Camera {
 
     const glm::vec3& getPosition() const { return position; }
 
+    glm::vec3 up;
+    glm::quat orientation;
     config::Camera config;
 };
