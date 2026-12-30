@@ -68,18 +68,22 @@ Texture2D Texture2D::from_fn(
 
 Texture2D Texture2D::read(std::string path, bool nearest) {
     i32 width, height, channels;
-    u8* data = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    auto data = stbi_load(path.c_str(), &width, &height, &channels, 4);
 
-    return Texture2D::create(width, height, data, nearest);
+    auto result = Texture2D::create(width, height, data, nearest);
+    stbi_image_free(data);
+    return result;
 }
 
 Texture2D Texture2D::read2(std::span<const u8> data, bool nearest) {
     i32 width, height, channels;
-    u8* dataa = stbi_load_from_memory(
+    auto data_2 = stbi_load_from_memory(
         data.data(), data.size(), &width, &height, &channels, 4
     );
 
-    return Texture2D::create(width, height, dataa, nearest);
+    auto result = Texture2D::create(width, height, data_2, nearest);
+    stbi_image_free(data_2);
+    return result;
 }
 
 void Texture2D::bind() const { glBindTexture(GL_TEXTURE_2D, id); }

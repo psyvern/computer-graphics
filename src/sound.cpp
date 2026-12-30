@@ -76,12 +76,11 @@ std::optional<WAV> load_wav(istream& stream) {
         stream.ignore(size);
     }
 
-    u8* data = new u8[size];
-    stream.read(data, size);
+    std::vector<u8> data = {};
+    data.resize(size);
+    stream.read(data.data(), size);
 
-    return std::optional(
-        WAV(channels, sample_rate, sample_size, { data, data + size })
-    );
+    return std::optional(WAV(channels, sample_rate, sample_size, data));
 }
 
 std::optional<WAV> WAV::load(std::span<const u8> data) {

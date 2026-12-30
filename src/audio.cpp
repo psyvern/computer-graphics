@@ -159,23 +159,40 @@ AudioSourceState AudioSource::state() {
     }
 }
 
-ALCcontext* init_context(ALCdevice* device) {
-    auto context = alcCreateContext(device, nullptr);
+audio::Device::Device() {
+    inner = alcOpenDevice(nullptr);
+    if (!inner) {
+        std::println("Failed to open device");
+    }
+}
+
+audio::Device::~Device() {
+    if (inner != nullptr) {
+        alcCloseDevice((ALCdevice*) inner);
+        inner = nullptr;
+    }
+}
+
+audio::Context::Context(const audio::Device& device) {
+    auto context = alcCreateContext((ALCdevice*) device.inner, nullptr);
     if (!alcMakeContextCurrent(context)) {
         std::println("Failed to make context current");
     }
 
-    return context;
+    inner = context;
+}
+
+audio::Context::~Context() {
+    if (inner != nullptr) {
+        alcMakeContextCurrent(nullptr);
+        alcDestroyContext((ALCcontext*) inner);
+        inner = nullptr;
+    }
 }
 
 AudioManager::AudioManager()
-    : device(alcOpenDevice(nullptr)),
-      context(init_context((ALCdevice*) device)),
+    : device(audio::Device()), context(audio::Context(device)),
       sounds(assets::Sounds::create()) {
-    if (!device) {
-        std::println("Failed to open device");
-    }
-
     ALfloat listenerOri[] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f };
 
     alListener3f(AL_POSITION, 0, 0, 1.0f);
@@ -196,11 +213,4 @@ AudioManager::AudioManager()
 
     sources.other = AudioSource::create();
     sources.other.buffer(sounds.bumper);
-}
-
-AudioManager::~AudioManager() {
-    device = alcGetContextsDevice((ALCcontext*) context);
-    alcMakeContextCurrent(nullptr);
-    alcDestroyContext((ALCcontext*) context);
-    alcCloseDevice((ALCdevice*) device);
 }

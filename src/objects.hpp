@@ -6,6 +6,7 @@
 #include <array>
 #include <glm/common.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <utility>
 #include <vector>
 
 #define DELETE_FUNCS(name, function, friendly)                                 \
@@ -48,6 +49,8 @@
             /* std::println("Deleted {}: {}", friendly, id); */                \
         }                                                                      \
     }                                                                          \
+                                                                               \
+    name(name&& other) : id(std::exchange(other.id, 0)) {}                     \
                                                                                \
     name& operator=(name&& other) {                                            \
         if (this != &other) {                                                  \

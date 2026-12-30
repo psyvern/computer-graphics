@@ -45,21 +45,39 @@ class AudioSource {
     AudioSourceState state();
 };
 
-struct AudioManagerSources {
-    AudioSource car = AudioSource::empty();
-    AudioSource music = AudioSource::empty();
-    AudioSource other = AudioSource::empty();
+namespace audio {
+    class Device {
+      public:
+        const void* inner;
+
+      public:
+        explicit Device();
+        ~Device();
+    };
+
+    class Context {
+        const void* inner;
+
+      public:
+        explicit Context(const audio::Device& device);
+        ~Context();
+    };
+
+    struct Sources {
+        AudioSource car = AudioSource::empty();
+        AudioSource music = AudioSource::empty();
+        AudioSource other = AudioSource::empty();
+    };
 };
 
 class AudioManager {
   private:
-    void* device;
-    void* context;
+    audio::Device device;
+    audio::Context context;
 
   public:
     assets::Sounds sounds;
-    AudioManagerSources sources;
+    audio::Sources sources;
 
     AudioManager();
-    ~AudioManager();
 };
