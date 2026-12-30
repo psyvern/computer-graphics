@@ -150,7 +150,7 @@ class DataAsset(Asset):
     @final
     def data_text(self) -> str:
         return format_array(
-            self.name(), Path("assets/" + "/".join(self.path) + "." + self.extension)
+            self.name(), Path("../assets/" + "/".join(self.path) + "." + self.extension)
         )
 
     @classmethod
