@@ -108,6 +108,7 @@ public:
 	
 	TrackNode evaluateBezierPoint(const BezierKnot& a, const BezierKnot& b, float t);
 	TrackNode applyParallelTransport(TrackNode current, TrackNode previous);
+	float evaluateTilt(int i, float t) const;
 	TrackNode applyTilt(TrackNode current);
 };
 

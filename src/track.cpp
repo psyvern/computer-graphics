@@ -143,6 +143,31 @@ TrackSegment TrackSegment::fromData(const std::span<const u8>& data, int samples
 	return TrackSegment(knots, props, samplesPerCurve);
 }
 
+float TrackSegment::evaluateTilt(int i, float t) const {
+	const int n = knots.size();
+
+	auto tiltAt = [&](int k) {
+		if (k < 0) k = -k;					// Mirror around k = 0 -> -1 becomes +1
+		if (k >= n) k = 2 * (n - 1) - k;	// Mirror around k = n - 1 -> n becomes n-2
+		return knots[k].tilt;
+	};
+	
+	float t_squared = t * t;
+	float t_cubed = t_squared * t;
+	glm::vec4 G(tiltAt(i - 1), tiltAt(i), tiltAt(i + 1), tiltAt(i + 2));
+	glm::vec4 T(t_cubed, t_squared, t, 1);
+
+	// Hermite matrix
+	const glm::mat4 H = glm::mat4(
+		 2, -2,  1,  1,
+		-3,  3, -2, -1,
+		 0,  0,  1,  0,
+		 1,  0,  0,  0
+	);
+
+	return glm::dot(G, H * T);
+}
+
 void TrackSegment::build(int samplesPerCurve) {
 	nodes.clear();
 
@@ -155,6 +180,7 @@ void TrackSegment::build(int samplesPerCurve) {
 			float t = float(j) / samplesPerCurve;
 
 			TrackNode node = evaluateBezierPoint(knots[i], knots[i + 1], t);
+			node.tilt = evaluateTilt(i, t);
 
 			if (first) {
 				glm::vec3 worldUp(0, 1, 0);
