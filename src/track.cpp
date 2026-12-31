@@ -151,21 +151,21 @@ float TrackSegment::evaluateTilt(int i, float t) const {
 		if (k >= n) k = 2 * (n - 1) - k;	// Mirror around k = n - 1 -> n becomes n-2
 		return knots[k].tilt;
 	};
-	
+
 	float t_squared = t * t;
 	float t_cubed = t_squared * t;
 	glm::vec4 G(tiltAt(i - 1), tiltAt(i), tiltAt(i + 1), tiltAt(i + 2));
-	glm::vec4 T(t_cubed, t_squared, t, 1);
+	glm::vec4 T(t_cubed, t_squared, t, 1.0f);
 
-	// Hermite matrix
-	const glm::mat4 H = glm::mat4(
-		 2, -2,  1,  1,
-		-3,  3, -2, -1,
-		 0,  0,  1,  0,
-		 1,  0,  0,  0
+	// Catmull-Rom interpulation matrix
+	constexpr glm::mat4 CR(
+		-0.5f,  1.5f, -1.5f,  0.5f,
+		 1.0f, -2.5f,  2.0f, -0.5f,
+		-0.5f,  0.0f,  0.5f,  0.0f,
+		 0.0f,  1.0f,  0.0f,  0.0f
 	);
 
-	return glm::dot(G, H * T);
+	return glm::dot(G, CR * T);
 }
 
 void TrackSegment::build(int samplesPerCurve) {

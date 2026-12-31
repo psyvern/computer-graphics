@@ -96,6 +96,8 @@ private:
 	TrackSegmentProperties properties;
 
 	void build(int samplesPerCurve);
+
+	float evaluateTilt(unsigned int i, float t) const;
 	
 public:
 
