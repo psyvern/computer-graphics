@@ -251,7 +251,6 @@ void Car::move(
 
     if (!prev_on_floor && on_floor) {
         auto& source = audio.sources.find();
-        std::println("{}", position);
         source.position(position);
         source.play(audio.sounds.land);
     }
