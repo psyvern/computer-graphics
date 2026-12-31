@@ -4,6 +4,7 @@
 #include "types.h"
 #include <GL/glew.h>
 #include <print>
+#include <span>
 #include <string>
 #include <vector>
 

@@ -60,7 +60,13 @@ class Asset:
         """The list of headers to include"""
 
     @abstractmethod
-    def data_text(self) -> str: ...
+    def data_text(self, base: Path) -> str:
+        """
+        The text to generate in the `data` namespace
+
+        :param base: the root of the asset directory
+        """
+        ...
 
     @abstractmethod
     def header_text(self) -> str:
@@ -137,8 +143,8 @@ class DataAsset(Asset):
 
     @override
     @final
-    def data_text(self) -> str:
-        path = Path("../assets/" + "/".join(self.path) + "." + self.extension)
+    def data_text(self, base: Path) -> str:
+        path = base / ("/".join(self.path) + "." + self.extension)
 
         if IS_WINDOWS:
             data = path.read_bytes()
@@ -350,9 +356,9 @@ class AssetDir(Asset):
 
 """
 
-    def data_text(self) -> str:
+    def data_text(self, base: Path) -> str:
         return f"""namespace {self.name()} {{
-    {indent("\n".join(x.data_text() for x in self.children))}
+    {indent("\n".join(x.data_text(base) for x in self.children))}
 }};
 """
 
@@ -385,8 +391,8 @@ class AssetDir(Asset):
         }{"".join(x.impl_text() for x in self.children)}"""
 
 
-def build_subdir(input: Path, output: Path, index: int):
-    asset = Asset.read(input.parent, [input.name], {})
+def build_subdir(input: Path, subdir: str, output: Path, index: int):
+    asset = Asset.read(input, [subdir], {})
     if asset is None:
         return
 
@@ -400,12 +406,11 @@ namespace assets {{
     (output / f"assets{index}.hpp").write_text(text)
 
     text = f"""#include "assets{index}.hpp"
-#include "../bytes_literal.hpp"
+#include <array>
 #include <cstdint>
-#include <experimental/array>
 
 namespace data {{
-{asset.data_text()}
+{asset.data_text(input)}
 }};
 
 {asset.impl_text()}
@@ -434,17 +439,17 @@ def main(assets: Path, output: Path):
 
     if update_0 or update_1 or update_2 or update_3 or update_4 or update_5:
         if update_0:
-            build_subdir(assets / "sounds", output, 0)
+            build_subdir(assets, "sounds", output, 0)
         if update_1:
-            build_subdir(assets / "textures", output, 1)
+            build_subdir(assets, "textures", output, 1)
         if update_2:
-            build_subdir(assets / "meshes", output, 2)
+            build_subdir(assets, "meshes", output, 2)
         if update_3:
-            build_subdir(assets / "shaders", output, 3)
+            build_subdir(assets, "shaders", output, 3)
         if update_4:
-            build_subdir(assets / "segments", output, 4)
+            build_subdir(assets, "segments", output, 4)
         if update_5:
-            build_subdir(assets / "profiles", output, 5)
+            build_subdir(assets, "profiles", output, 5)
 
 
 main(Path(sys.argv[1]), Path(sys.argv[2]))

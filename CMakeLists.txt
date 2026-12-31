@@ -138,6 +138,7 @@ add_executable(main
 target_include_directories(main PRIVATE
 	"${STB_INCLUDE_DIR}"
 	"${CMAKE_CURRENT_BINARY_DIR}"
+	"${CMAKE_SOURCE_DIR}/src"
 )
 
 target_compile_definitions(main PRIVATE
