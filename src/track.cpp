@@ -654,7 +654,7 @@ std::pair<glm::vec3, glm::quat> Track::respawn(TrackCursor& cursor, int penalty)
 /**
  * Loads all *.txt files inside the `path` directory as TrackSegment objects for TrackGeneration.
  */
-TrackGenerator TrackGenerator::fromDirectory(const std::string& segmentsPath, const std::string& profilesPath) {
+TrackGenerator TrackGenerator::fromDirectory(u32 seed, const std::string& segmentsPath, const std::string& profilesPath) {
 	std::vector<std::shared_ptr<const TrackSegment>> segments;
 	std::vector<std::shared_ptr<const TrackProfile>> profiles;
 
@@ -674,7 +674,7 @@ TrackGenerator TrackGenerator::fromDirectory(const std::string& segmentsPath, co
 		}
 	}
 
-	return TrackGenerator(segments, profiles);
+	return TrackGenerator(seed, segments, profiles);
 }
 
 std::pair<std::shared_ptr<const TrackSegment>,std::shared_ptr<const TrackProfile>> TrackGenerator::next() {

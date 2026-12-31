@@ -248,17 +248,18 @@ private:
 	std::vector<std::shared_ptr<const TrackSegment>> segments;
 	std::vector<std::shared_ptr<const TrackProfile>> profiles;
 
-	std::mt19937 gen{std::random_device{}()};
+	std::mt19937 gen;
 
 public:
 	
 	TrackGenerator() = default;
 	TrackGenerator(
+		u32 seed,
 		std::vector<std::shared_ptr<const TrackSegment>> segments,
 		std::vector<std::shared_ptr<const TrackProfile>> profiles
-	) : segments(std::move(segments)), profiles(std::move(profiles)) { };
+	) : gen(seed), segments(std::move(segments)), profiles(std::move(profiles)) { };
 
 	void addSegment(const std::shared_ptr<const TrackSegment>& segment) { segments.push_back(segment); };
 	std::pair<std::shared_ptr<const TrackSegment>, std::shared_ptr<const TrackProfile>> next();
-	static TrackGenerator fromDirectory(const std::string& segmentsPath, const std::string& profilesPath);
+	static TrackGenerator fromDirectory(u32 seed, const std::string& segmentsPath, const std::string& profilesPath);
 };

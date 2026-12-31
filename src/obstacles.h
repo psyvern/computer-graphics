@@ -414,6 +414,7 @@ struct ObstacleBlueprint {
 class SegmentObstacleSpawner {
   public:
     SegmentObstacleSpawner(
+        u32 seed,
         std::vector<ObstacleBlueprint> blueprints,
         float spacing,
         float halfWidth,
@@ -421,7 +422,8 @@ class SegmentObstacleSpawner {
         float gaussianSigmaRatio = 0.35f,
         float jitterRatio = 0.0f
     )
-        : blueprints_(std::move(blueprints)), spacing_(std::max(0.1f, spacing)),
+        : rng_(seed),
+          blueprints_(std::move(blueprints)), spacing_(std::max(0.1f, spacing)),
           halfWidth_(halfWidth), edgeMargin_(edgeMargin),
           gaussianSigmaRatio_(gaussianSigmaRatio),
           jitterRatio_(std::clamp(jitterRatio, 0.0f, 0.45f)) {}
@@ -684,5 +686,5 @@ class SegmentObstacleSpawner {
     float gaussianSigmaRatio_;
     float jitterRatio_;
     float nextGlobalDistance_ = 0.0f;
-    std::mt19937 rng_{ std::random_device{}() };
+    std::mt19937 rng_;
 };

@@ -54,6 +54,7 @@
 #include <glm/trigonometric.hpp>
 #include <math.h>
 #include <print>
+#include <random>
 #include <time.h>
 #include <vector>
 
@@ -184,6 +185,7 @@ auto car = Car();
 
 class GameState {
   public:
+    u32 seed;
     u32 count = 0;
     float fps = 0;
     float gameplay_time = 0.0f;
@@ -205,7 +207,7 @@ class GameState {
     std::vector<u32> track_indices;
 
     std::vector<std::shared_ptr<Obstacle>> obstacles;
-    SegmentObstacleSpawner obstacleSpawner{ {}, 0.0f, 1.0f };
+    SegmentObstacleSpawner obstacleSpawner;
 
     VAO VAOs[2] = { VAO::empty(), VAO::empty() };
     VAO meshVAO = VAO::empty();
@@ -254,8 +256,7 @@ void resetRunWithSelectedDifficulty(
         auto [s, p] = state.gen.next();
         state.track.append(s, p);
         state.obstacleSpawner.spawnForSegment(
-            state.track.getLastPlacedSegment(),
-            state.obstacles
+            state.track.getLastPlacedSegment(), state.obstacles
         );
     }
 
@@ -288,6 +289,8 @@ float get_scale() {
 }
 
 int main() {
+    u32 seed = std::random_device{}();
+
     auto track_segments = assets::Segments::create();
     std::vector<std::shared_ptr<const TrackSegment>> segments;
     for (auto segment : track_segments.all()) {
@@ -300,7 +303,7 @@ int main() {
         profiles.push_back(std::make_shared<const TrackProfile>(*profile));
     }
 
-    TrackGenerator gen = TrackGenerator(segments, profiles);
+    TrackGenerator gen = TrackGenerator(seed, segments, profiles);
 
     // Temporary solution
     float halfWidth = 0.0f;
@@ -311,9 +314,8 @@ int main() {
     const float obstacleSpacing = baseObstacleSpacing(Difficulty::Medium);
     const int initialTireWallCount = baseTireWallCount(Difficulty::Medium);
 
-    ObjBounds yo = {};
-
     SegmentObstacleSpawner spawner = {
+        seed,
         { {
               .weight = 1.0f,
               .heightOffset = 0.25f,
@@ -322,7 +324,7 @@ int main() {
               .create =
                   [&](auto pos, auto rot) {
                       return std::make_shared<BouncySphereObstacle>(
-                          pos, rot, 0.5f, 1.5f, yo
+                          pos, rot, 0.5f, 1.5f, ObjBounds()
                       );
                   },
           }, {
@@ -338,7 +340,7 @@ int main() {
                                       glm::radians(180.0f), glm::vec3(0, 1, 0)
                                   ),
                             0.25f,
-                            yo
+                            ObjBounds()
                         );
                     },
             }, {
@@ -375,10 +377,7 @@ int main() {
     for (int i = 0; i < 2; i++) {
         auto [s, p] = gen.next();
         track.append(s, p);
-        spawner.spawnForSegment(
-            track.getLastPlacedSegment(),
-            initialObstacles
-        );
+        spawner.spawnForSegment(track.getLastPlacedSegment(), initialObstacles);
     }
 
 #if defined(__linux__)
@@ -430,10 +429,10 @@ int main() {
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
     GameState state = {
+        .seed = seed,
         .textures = assets::Textures::create(),
         .meshes = assets::Meshes::create(),
         .shaders = assets::Shaders::create(),
-
         .renderer = {
             .monitor_scale = vec2(get_scale()),
             .font_texture = fontTexture(),
@@ -443,6 +442,8 @@ int main() {
                 glfwCreateStandardCursor(GLFW_RESIZE_EW_CURSOR),
             },        
         },
+        .obstacleSpawner = spawner,
+        .gen = gen,
     };
 
     state.rainbow_texture = Texture2D::from_fn(
@@ -465,8 +466,6 @@ int main() {
     state.shaders.gui.uniform("color", glm::vec4(1));
 
     state.track = track;
-    state.gen = gen;
-    state.obstacleSpawner = spawner;
     state.obstacles = std::move(initialObstacles);
 
     auto result = state.track.mesh(car.getCursor());
@@ -584,7 +583,7 @@ int main() {
 }
 
 auto debug_screen(GameState const& state) {
-    return List::v(
+    auto left = List::v(
         Container(
             List::v(
                 Text("TIME:").color(0xFFCFCFCF),
@@ -676,7 +675,8 @@ auto debug_screen(GameState const& state) {
                             "{:.3f}\n{:.3f}",
                             car.track_contact.t(),
                             car.track_contact.s() /
-                                state.track.getSegment(car.getCursor().segment).profile->getWidth()
+                                state.track.getSegment(car.getCursor().segment)
+                                    .profile->getWidth()
                         )
                     )
                 )
@@ -696,7 +696,15 @@ auto debug_screen(GameState const& state) {
             .padding(1)
             .bg(0x3F000000)
     )
-        .spacing(4);
+                    .spacing(4);
+
+    auto right = List::v().space().child(
+        Container(Text(std::format("{:08X}", state.seed)))
+            .padding(1)
+            .bg(0x3F000000)
+    );
+
+    return List::h().child(std::move(left)).space().child(std::move(right));
 }
 
 auto title_menu(GameState& state) {
