@@ -178,6 +178,26 @@ SpotLight Lighting::buildHeadlight(const Car& car, const glm::vec3& offset) cons
     return s;
 }
 
+PointLight Lighting::buildTailLights(const Car& car, const glm::vec3& offset) const {
+    const glm::quat& orientation = car.getOrientation();
+
+    PointLight p{};
+
+    p.position = car.getPosition() + orientation * (offset * car.getScale());
+
+    p.ambient = glm::vec3(0.15f, 0.0f, 0.0f);
+    p.diffuse = glm::vec3(0.8f, 0.0f, 0.0f);
+    p.specular = glm::vec3(0.2f, 0.0f, 0.0f);
+
+    p.attenuation = { 
+        .constant = 1.0f,
+        .linear = 1.5f,
+        .quadratic = 3.0f
+    };
+
+    return p;
+}
+
 void Lighting::update(const Car& car) {
     updateSunUp(car.track_contact);
     clearLights();
@@ -186,4 +206,7 @@ void Lighting::update(const Car& car) {
 
     lights.spot[0] = buildHeadlight(car, glm::vec3(-headlightOffset.x, headlightOffset.y, headlightOffset.z));
     lights.spot[1] = buildHeadlight(car, headlightOffset);
+
+    lights.point[0] = buildTailLights(car, glm::vec3(-tailLightOffset.x, tailLightOffset.y, tailLightOffset.z));
+    lights.point[1] = buildTailLights(car, tailLightOffset);
 }

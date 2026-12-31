@@ -1,9 +1,5 @@
 #pragma once
 
-#include <glm/glm.hpp>
-#include <string>
-
-#include "objects.hpp"
 #include "track.h"
 #include "car.hpp"
 
@@ -66,18 +62,23 @@ class Lighting {
 private:
     glm::vec3 sunUp = glm::vec3(0.0f, 1.0f, 0.0f);
     glm::vec3 headlightOffset = glm::vec3(0.6f, 1.0f, -1.6f);
+    glm::vec3 tailLightOffset = glm::vec3(0.9f, 1.4f, 3.2f);
+
     LightSet lights{};
 
     static void uploadAttenuation(ShaderProgram& shader, const std::string& prefix, const Attenuation& att);
 
     void clearLights();
     void updateSunUp(const TrackContact& road);
+
     glm::vec3 trackFrameDirection(
         const TrackContact& road,
         const glm::vec3& local
     ) const;
+
     DirectionalLight buildSun(const TrackContact& road) const;
     SpotLight buildHeadlight(const Car& car, const glm::vec3& offset) const;
+    PointLight buildTailLights(const Car& car, const glm::vec3& offset) const;
 
 public:
 
